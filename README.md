@@ -17,7 +17,7 @@ The plugin made this video itself, from [the example in its skill](plugin/skills
 
 ## What you need
 
-- `@playwright/test` 1.63 or newer in your project
+- `@playwright/test` 1.63 or newer in your project. 1.64 makes better videos: in 1.63 the mouse pointer shows only during a click, and the FPS is always 25
 - Node 22.4 or newer, or a Node 20 from 20.17 on
 - an app that runs on your computer, **with its backend and database on your computer too**, or a UI library without a backend
 - the [GitHub CLI](https://cli.github.com) `gh`, 2.99 or newer, signed in
@@ -79,8 +79,7 @@ export const size = "1920x1200"; // screenshots and videos
 export const fps = 25; // videos only
 ```
 
-A larger window makes text look smaller in a PR. More FPS makes larger files. With Playwright 1.63, every video has 25 FPS: changing it needs 1.64.
-
+A larger window makes text look smaller in a PR. More FPS makes larger files.
 ## What it can and can't do
 
 **It can**
@@ -128,7 +127,7 @@ With `--storybook`, it doesn't check the backend, since Storybook has none. Ever
 | Agents | Claude Code, Antigravity | Codex, Cursor, GitHub Copilot, OpenCode |
 | Systems | Windows, Linux | macOS |
 | Packages | npm, Yarn, pnpm | |
-| Apps | a demo app with a simple login, and a UI library without a backend ([Tagify](https://github.com/yairEO/tagify)) | an SSO login, a real Storybook |
+| Apps | a demo app with a simple login, a UI library without a backend ([Tagify](https://github.com/yairEO/tagify)), and a Storybook ([react-css-highlight](https://github.com/yairEO/react-css-highlight)) | an SSO login |
 | Uploads | a video in an issue | a PR |
 
 ## Work on the plugin

@@ -89,7 +89,9 @@ Always return what you looked up, never a fixed address: a fixed one is still "l
 ### A library, without an app or a backend
 
 - **What to open:** its Storybook, or the demo page that its dev server shows, if that uses the source and not an old build. Neither there, for example because the tests serve the files themselves: write a small static server that listens on `localhost`, and keep it with the test helpers, in git. The `setup` of each scenario then opens an empty page and builds the example on it. Write in the notes how.
-- **`assertLocalBackend`** returns `origin`, with a comment that says why: there is no backend to look up. That is the one case for it. Skip the row about it in step 5, and tell the user.
+- **Storybook:** add `--storybook --url http://localhost:<port>` to every command in step 5, and leave out `assertLocalBackend`: that option skips the check. In the notes, write where the stories and their ids are, in place of the test users and the data.
+- **Your own server or a demo page:** `assertLocalBackend` returns `origin`, with a comment that says why: there is no backend to look up. That is the one case for it.
+- Skip the row about `assertLocalBackend` in step 5, and tell the user.
 - **Small components** get lost in the default window: add `export const size = "800x500";`.
 
 ### `signIn`
@@ -129,7 +131,7 @@ node "${CLAUDE_SKILL_DIR}/../capture/scripts/playwitness.mjs" .playwitness/setup
 | Do | Right when |
 |---|---|
 | Take screenshots, as above | The PNG shows the page signed in, with data, and nothing that `preparePage` should hide |
-| Rehearse a video: `<out>` ends with `.webm`, with `--rehearse` | The stills show the captions, and the pointer from the first click on, and neither covers what matters |
+| Rehearse a video: `<out>` ends with `.webm`, with `--rehearse` | The stills show the captions, and the pointer from the first click on, and neither covers what matters. With Playwright 1.63 no still shows the pointer: that is right too. |
 | The same command without `--rehearse` | There is a `.webm`. Ask the user to play it: you can't watch it. |
 | **Make `assertLocalBackend` see a remote backend** | It refuses. Start a second copy of the app on another port, with its backend set to a made-up address such as `https://backend.invalid`, and pass its `--url`. Never use a real environment for this. |
 | `--user` with the second user, if there is one | The picture shows that user |

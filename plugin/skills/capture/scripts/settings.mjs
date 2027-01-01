@@ -69,5 +69,6 @@ export function loadPlaywright(settingsFile) {
     );
   }
   if (!isAtLeast(version, MIN_PLAYWRIGHT)) throw new Error(`${needed}, and this project has ${version}`);
-  return { playwright: require("@playwright/test"), hasFps: isAtLeast(version, "1.64") };
+  // 1.64 added `fps` and `style`, and a mouse pointer that stays after a click.
+  return { playwright: require("@playwright/test"), hasNewRecorder: isAtLeast(version, "1.64") };
 }

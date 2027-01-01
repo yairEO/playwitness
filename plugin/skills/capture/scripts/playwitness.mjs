@@ -173,7 +173,8 @@ async function trackPointer(page) {
 }
 
 /** Plays the scenario with pointer and captions. A rehearsal is the same, at the same speed, but saves no video. */
-async function recordVideo(page, play, { out, stillsDir, label, size, fps, rehearse, margins, expect }) {
+async function recordVideo(page, play, options) {
+  const { out, stillsDir, label, size, fps, rehearse, margins, expect, pointerStays } = options;
   let lastFrame;
   let stillCount = 0;
   const saveStill = async (name) => {
@@ -205,7 +206,7 @@ async function recordVideo(page, play, { out, stillsDir, label, size, fps, rehea
   const labelHtml = label ? `<span style="${LABEL_STYLE}">${escapeHtml(label)}</span>` : "";
   let shownCaption;
   let hiddenCount = 0;
-  const findPointer = await trackPointer(page);
+  const findPointer = pointerStays ? await trackPointer(page) : () => undefined;
   /**
    * Shows `text` until the next caption, and waits long enough for it to be read. `about` is the element it is about:
    * the caption stays clear of it, and it must be visible. Or "top", to only place the caption there.
@@ -301,9 +302,9 @@ async function run(options) {
     throw new Error(`Nothing runs at ${origin}. Start the app from your checkout, or pass its --url`);
   });
   if (!storybook) await assertLocalBackend(project, origin);
-  const { playwright, hasFps } = loadPlaywright(project.file);
+  const { playwright, hasNewRecorder } = loadPlaywright(project.file);
   const { chromium, expect, selectors } = playwright;
-  if (isVideo && !hasFps && (options.fps ?? settings.fps)) {
+  if (isVideo && !hasNewRecorder && (options.fps ?? settings.fps)) {
     console.warn("`fps` has no effect: before Playwright 1.64, every video has 25 fps");
   }
 
@@ -329,14 +330,19 @@ async function run(options) {
     blockRemote();
     await setup?.({ page });
     const margins = { ...DEFAULT_CAPTION_MARGINS, ...settings.captionMargins };
-    if (isVideo)
-      await recordVideo(page, play, { out, stillsDir: imagesDir, label, size, fps, rehearse, margins, expect });
-    else await takeScreenshots(page, play, out, { label, expect });
+    if (isVideo) {
+      const pointerStays = hasNewRecorder;
+      const video = { out, stillsDir: imagesDir, label, size, fps, rehearse, margins, expect, pointerStays };
+      await recordVideo(page, play, video);
+    } else await takeScreenshots(page, play, out, { label, expect });
     // The last step can lead to another site too. The message is below.
     if (remotePage) throw new Error();
     if (rehearse) markRehearsed(out, steps);
   } catch (error) {
-    await page.screenshot({ path: failedImage }).catch(() => {});
+    await page.screenshot({ path: failedImage }).then(
+      () => console.error(`Where it stopped: ${failedImage}`),
+      () => {},
+    );
     throw remotePage
       ? new Error(`The page tried to go to ${remotePage}. Only an app on this computer can be recorded`)
       : error;

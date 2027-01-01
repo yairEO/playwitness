@@ -3,10 +3,12 @@ import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { createRequire } from "node:module";
 import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 
+const { version } = createRequire(import.meta.url)("@playwright/test/package.json");
 const DEMO = join(import.meta.dirname, "..");
 const SCRIPT = join(DEMO, "../plugin/skills/capture/scripts/playwitness.mjs");
 // With a space, since many folders have one.
@@ -165,7 +167,7 @@ describe("playwitness", { concurrency: Math.min(5, availableParallelism()) }, ()
     const [video, failedImage] = [join(OUT, "video.webm"), join(OUT, "video-stills/failed.png")];
     await assertRefused(play(), /have not passed a rehearsal/);
 
-    await assertRefused(play("--label", "After", "--rehearse"), /toHaveText/);
+    await assertRefused(play("--label", "After", "--rehearse"), /Where it stopped: .+failed\.png[^]+toHaveText/);
     assert.equal(existsSync(failedImage), true);
     await assertRefused(play("--label", "After"), /have not passed a rehearsal/);
 
@@ -229,8 +231,10 @@ describe("playwitness", { concurrency: Math.min(5, availableParallelism()) }, ()
       await caption("No room for a caption", page.locator("#tall"));
     };`;
     const run = await capture("covered", scenario, "covered.webm", "--rehearse");
-    await assertRefused(run, /4 of the captions/);
-    assert.equal(run.output.match(/the mouse pointer covers it/g).length, 3, run.output);
+    // Playwright 1.63 draws the pointer only during a click, so there it covers nothing.
+    const coveredCount = version.startsWith("1.63.") ? 0 : 3;
+    await assertRefused(run, new RegExp(`${coveredCount + 1} of the captions`));
+    assert.equal(run.output.split("the mouse pointer covers it").length - 1, coveredCount, run.output);
     assert.match(run.output, /so tall that the caption covers part of it/);
   });
 
