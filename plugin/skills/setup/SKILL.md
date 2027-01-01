@@ -9,14 +9,14 @@ The `playwitness:capture` skill takes screenshots and short videos of the projec
 
 ## 1. Check that it fits
 
-Stop and tell the user if one of these is missing:
+Stop and tell the user if one of the first three is missing:
 
 | Needed | Why |
 |---|---|
 | `@playwright/test` 1.64 or newer | The recorder uses the project's own copy. Ask before you install or upgrade it: the project's tests use it too. |
 | Node 20.17 or newer, or 22.4 or newer | The scripts need it |
 | The app runs on this computer, **with a local backend and a local database** | Scenarios click and save. A shared, staging or production environment is never recorded. |
-| The code is on GitHub, and `gh` is 2.99 or newer | `gh` uploads the files. With an older `gh`, the user drags the files in by hand. |
+| The code is on GitHub, and `gh` is 2.99 or newer | `gh` uploads the files. Without it, or with an older one, captures still work and the user drags the files in by hand: say so, and go on. |
 
 ## 2. Look these up, then ask the rest
 
@@ -59,7 +59,7 @@ export async function assertLocalBackend(origin) {
 export async function signIn(page, user) {
   await page.goto("/login");
   await page.getByLabel("Email").fill(user);
-  await page.getByLabel("Password").fill(process.env.TESTS_PASS ?? "<the password in the test setup>");
+  await page.getByLabel("Password").fill("<the password in the test setup>");
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.waitForURL("**/home");
 }
@@ -86,7 +86,7 @@ Always return what you looked up, never a fixed address: a fixed one is still "l
 
 Do what the Playwright tests do, and end with a wait for something that only a signed-in user sees.
 
-- Only write down a password that is already in the repository for local tests. Any other comes from an environment variable.
+- Only write down a password that is already in the repository for local tests. Any other comes from an environment variable, such as `process.env.TESTS_PASS`.
 - **SSO or a one-time code:** use the way the tests get around it. That can be a login for development, or a session they saved: `await page.context().setStorageState("<file>")`, then open the app and check that it is signed in. A session file is a secret: keep it out of git.
 - No sign-in in this app: leave out `signIn` and `user`.
 
@@ -105,7 +105,7 @@ They are centered, at the bottom or the top of the window. Is the app's top bar 
 
 ## 5. Test it
 
-Write one scenario for a page with data, in `.playwitness/setup/scenario.mjs`: one click, two captions, one `screenshot()`. The `playwitness:capture` skill says how. Use it for all of these, and look at every picture yourself.
+Write one scenario for a page with data, in `.playwitness/setup/scenario.mjs` next to the settings file: one click, two captions, one `screenshot()`. The `playwitness:capture` skill says how. Run these in that folder, and look at every picture yourself.
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/playwitness.mjs" .playwitness/setup/scenario.mjs .playwitness/setup/shots
@@ -114,9 +114,9 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/playwitness.mjs" .playwitness/setup/scenario
 | Do | Right when |
 |---|---|
 | Take screenshots, as above | The PNG shows the page signed in, with data, and nothing that `preparePage` should hide |
-| Rehearse a video: `<out>` ends with `.webm`, with `--rehearse` | The stills show the captions and the pointer, and neither covers what matters |
+| Rehearse a video: `<out>` ends with `.webm`, with `--rehearse` | The stills show the captions, and the pointer from the first click on, and neither covers what matters |
 | The same command without `--rehearse` | There is a `.webm`. Ask the user to play it: you can't watch it. |
-| **Make `assertLocalBackend` see a remote backend** | It refuses. Start the app with a made-up address such as `https://backend.invalid`, never a real environment. |
+| **Make `assertLocalBackend` see a remote backend** | It refuses. Start a second copy of the app on another port, with its backend set to a made-up address such as `https://backend.invalid`, and pass its `--url`. Never use a real environment for this. |
 | `--user` with the second user, if there is one | The picture shows that user |
 
 The setup is done when every row is right. Then ask the user for an issue or a PR to try the upload on.

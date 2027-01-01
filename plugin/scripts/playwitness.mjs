@@ -229,14 +229,6 @@ async function run(options) {
   if (isVideo && !rehearse) assertRehearsed(scenario, out);
   if (rehearse) forgetRehearsal(out);
   const steps = hashSteps(scenario);
-  await fetch(origin).catch(() => {
-    throw new Error(`Nothing runs at ${origin}. Start the app from your checkout, or pass its --url`);
-  });
-  if (!storybook) await assertLocalBackend(project, origin);
-  const { chromium, expect, selectors } = loadPlaywright(project.file);
-
-  const { default: play, setup } = await import(pathToFileURL(scenario).href);
-  if (typeof play !== "function") throw new Error(`${scenario} must export a default function`);
 
   const imagesDir = isVideo ? out.replace(/\.webm$/, "-stills") : out;
   const failedImage = join(imagesDir, "failed.png");
@@ -246,6 +238,27 @@ async function run(options) {
     rmSync(out, { force: true });
     rmSync(imagesDir, { recursive: true, force: true });
   }
+  // A check without `await` can fail at any moment, also after the last step.
+  process.on("unhandledRejection", (error) => {
+    console.error(`A step without \`await\` failed: ${error?.message ?? error}`);
+    process.exitCode = 1;
+  });
+  process.on("exit", (code) => {
+    if (!code || !isVideo) return;
+    // A video of steps that went wrong is of no use, and could be attached by mistake.
+    rmSync(out, { force: true });
+    if (rehearse) forgetRehearsal(out);
+  });
+
+  await fetch(origin).catch(() => {
+    throw new Error(`Nothing runs at ${origin}. Start the app from your checkout, or pass its --url`);
+  });
+  if (!storybook) await assertLocalBackend(project, origin);
+  const { chromium, expect, selectors } = loadPlaywright(project.file);
+
+  const { default: play, setup } = await import(pathToFileURL(scenario).href);
+  if (typeof play !== "function") throw new Error(`${scenario} must export a default function`);
+
   mkdirSync(imagesDir, { recursive: true });
 
   selectors.setTestIdAttribute(settings.testIdAttribute ?? "data-testid");
@@ -271,10 +284,10 @@ async function run(options) {
     if (isVideo)
       await recordVideo(page, play, { out, stillsDir: imagesDir, label, size, fps, rehearse, margins, expect });
     else await takeScreenshots(page, play, out, { label, expect });
+    // The last step can lead to another site too. The message is below.
+    if (remotePage) throw new Error();
     if (rehearse) markRehearsed(out, steps);
   } catch (error) {
-    // A video of steps that went wrong is of no use, and could be attached by mistake.
-    if (isVideo) rmSync(out, { force: true });
     await page.screenshot({ path: failedImage }).catch(() => {});
     throw remotePage
       ? new Error(`The page went to ${remotePage}. Only an app on this computer can be recorded`)

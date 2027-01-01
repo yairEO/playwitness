@@ -140,6 +140,27 @@ describe("playwitness", { concurrency: 3 }, () => {
     await assertRefused(capture("fails", EXAMPLE, "fails.webm", "--label", "After"), /have not passed a rehearsal/);
   });
 
+  test("a check without `await` fails the rehearsal too", async () => {
+    const scenario = `${SETUP}export default async ({ page, caption, expect }) => {
+      expect(page.getByText("Saved")).toBeVisible();
+      await caption("Saved");
+    };`;
+    await assertRefused(capture("no-await", scenario, "no-await.webm", "--rehearse"), /A step without `await` failed/);
+    await assertRefused(capture("no-await", scenario, "no-await.webm"), /have not passed a rehearsal/);
+  });
+
+  test("an early failure leaves nothing of an earlier run", async () => {
+    mkdirSync(join(OUT, "stale-stills"));
+    writeFileSync(join(OUT, "stale-stills/failed.png"), "old");
+    writeFileSync(join(OUT, "stale.webm"), "old");
+    const run = capture("stale", "export default 1;", "stale.webm", "--rehearse");
+    await assertRefused(run, /must export a default function/);
+    assert.deepEqual(
+      readdirSync(OUT).filter((name) => name.startsWith("stale")),
+      ["stale.mjs"],
+    );
+  });
+
   test("a caption about something that viewers can't see fails the rehearsal", async () => {
     const scenario = `${SETUP}export default async ({ page, caption }) => {
     const sort = page.getByRole("button", { name: "Sort by price" });
@@ -194,7 +215,17 @@ describe("playwitness", { concurrency: 3 }, () => {
     const withSettings = (code) => makeProject({ "playwitness.config.mjs": code });
     await assertRefused(runScript(...makeProject({})), /No playwitness\.config\.mjs/);
     await assertRefused(runScript(...withSettings("")), /must export `assertLocalBackend`/);
-    const answers = ["undefined", "true", "[]", `"localhost:8080"`, `[undefined]`];
+    const local = "http://localhost:1/";
+    const answers = [
+      "undefined",
+      "true",
+      "[]",
+      "[undefined]",
+      `"localhost:8080"`,
+      `["${local}", ["${local}", "https://backend.invalid"]]`,
+      `"${local},https://backend.invalid"`,
+      `"postgres://localhost/shop?host=db.invalid"`,
+    ];
     for (const answer of answers) {
       const settings = withSettings(`export const assertLocalBackend = () => (${answer});`);
       await assertRefused(runScript(...settings), /must return the full address/);

@@ -9,8 +9,11 @@ const SETTINGS_FILE = "playwitness.config.mjs";
 const MIN_PLAYWRIGHT = [1, 64];
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-/** Empty when `address` names no host. */
-const hostOf = (address) => (URL.canParse(address) ? new URL(address).hostname : "");
+// Several addresses in one text, or a host after the "?" of a database address: `URL` would only see the first host.
+const HIDES_A_HOST = /[\s,]|[?&]host(addr)?=/i;
+/** Empty when it isn't clear which host `address` names. */
+const hostOf = (address) =>
+  typeof address === "string" && !HIDES_A_HOST.test(address) && URL.canParse(address) ? new URL(address).hostname : "";
 export const isLocal = (address) => LOCAL_HOSTS.has(hostOf(address));
 
 /** The settings that are closest above the scenario, so that it doesn't matter where the command runs. */
@@ -33,10 +36,11 @@ export async function assertLocalBackend({ file, settings }, origin) {
   if (typeof settings.assertLocalBackend !== "function") {
     throw new Error(`${file} must export \`assertLocalBackend\`. Without it, a scenario could change real data`);
   }
-  const addresses = [await settings.assertLocalBackend(origin)].flat();
+  const answer = await settings.assertLocalBackend(origin);
+  const addresses = Array.isArray(answer) ? answer : [answer];
   if (!addresses.length || !addresses.every(hostOf)) {
     throw new Error(
-      "`assertLocalBackend` must return the full address, such as http://localhost:8080, of everything that the app saves to",
+      "`assertLocalBackend` must return the full address, such as http://localhost:8080, of everything that the app saves to, or a list of them",
     );
   }
   const remote = addresses.find((address) => !isLocal(address));
