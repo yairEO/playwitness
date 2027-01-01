@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Takes screenshots of the local app or Storybook, or records a short, low-fps video with a visible mouse
 // pointer and captions, to attach to an issue or a PR. How to choose, write a scenario and attach: ../SKILL.md
-import { mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, extname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { guardRemote } from "./remote-guard.mjs";
@@ -188,8 +189,13 @@ async function recordVideo(page, play, options) {
     writeFileSync(file, lastFrame ?? (await page.screenshot({ type: "jpeg" })));
   };
 
+  // Vite, and so Storybook, watches the whole project, and on Windows it crashes on a file that is still being written.
+  const unfinishedDir = mkdtempSync(join(tmpdir(), "playwitness-"));
+  process.on("exit", () => rmSync(unfinishedDir, { recursive: true, force: true }));
+  const unfinished = join(unfinishedDir, "video.webm");
+
   await page.screencast.start({
-    path: rehearse ? undefined : out,
+    path: rehearse ? undefined : unfinished,
     size,
     fps,
     onFrame: ({ data }) => {
@@ -263,6 +269,7 @@ async function recordVideo(page, play, options) {
     console.log("Read every still. When all are right, record with the same command without --rehearse.");
     return;
   }
+  copyFileSync(unfinished, out);
   const megabytes = statSync(out).size / 1024 / 1024;
   console.log(`Video:  ${out} (${seconds} s, ${megabytes.toFixed(2)} MB)`);
   console.log(`Stills: ${stillsDir}`);

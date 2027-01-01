@@ -40,7 +40,7 @@ For a bug fix, capture **Before** while the bug is still there, then **After** w
 
 **The issue may already have one**, in a collapsed "Scenario" block. Read it first, since anyone who can edit the issue can change that code, then save it as `.playwitness/<branch>/scenario.mjs` and use it. Change it only where a locator no longer fits, where a check of the bug needs a `label` guard (see below), or where its data would leave the page empty once the bug is fixed, since an empty After looks broken. In that case use other data for both captures, and say so in the PR.
 
-Otherwise write one file in `.playwitness/<branch>/`, using Playwright locators. No branch yet: use `issue-<number>` or the bug's name in place of `<branch>`. For locators that work, see the notes.
+Otherwise write one file in `.playwitness/<branch>/`, using Playwright locators. A branch name with a slash just gives a folder in a folder. No branch yet: use `issue-<number>` or the bug's name in place of `<branch>`. For locators that work, see the notes.
 
 ```js
 // Not shown: open the page and wait for real data, not for the loading skeleton.
@@ -73,7 +73,7 @@ export default async ({ page, screenshot, caption, expect, label }) => {
 - It signs in as `user` from the settings. For a bug that depends on permissions, add `--user <name>`; the notes list the users and their roles.
 - The pointer stays where it last clicked, on top of what you clicked, and can open a tooltip there: `hover()` a heading to move it away, or `page.mouse.move(x, y)` to a free spot when a tooltip or an open menu covers the heading. With Playwright 1.63 the pointer shows only during a click, so no still has it. Behind an open menu or dialog, `getByRole` may find nothing without `includeHidden: true`.
 - **Loading that is too fast to see:** hold the request back with `page.route`, and let it go when the step is done. **A feature that is off in the local data:** switch it on in the response, also with `page.route`. Say either one in the text above the capture.
-- **A drag:** one `page.mouse.move(x, y, { steps: 10 })` between `down` and `up`. Without `steps`, some drag code only starts the drag and drops on nothing. More than one call is slow: each `page.mouse` call takes most of a second in a video. `screenshot()` before `up` gives a still of it.
+- **A drag:** one `page.mouse.move(x, y, { steps: 10 })` between `down` and `up`. Without `steps`, some drag code only starts the drag and drops on nothing. More than one call is slow: in a video, each `page.mouse` call and each `keyboard.press` takes most of a second. `pressSequentially` takes that once for the whole text. `screenshot()` before `up` gives a still of it.
 - **A scenario that saves or deletes something** changes the local database, and plays at least twice: in the rehearsal and in the recording. Prefer steps that stop before the save, or answer the save request with `page.route` when what is saved isn't the point; say so in the text above the capture. An undo step is not enough: it doesn't run when an earlier step fails. Otherwise ask the user first, and put the data back after each run, with the command in the notes. No such command: the scenario must not save.
 
 ## 2. Capture it
@@ -105,7 +105,7 @@ A scenario clicks and saves, so the script protects real data. It refuses an app
 
 It also blocks what the app sends to other computers, and prints a line that starts with `Blocked`. Usually that is only statistics or error reports. If the steps need the answer, give a made-up one with `page.route`, and say so in the text above the capture.
 
-**Storybook.** The same command with `--storybook --url http://localhost:6006`. To start it on a free port without a browser window: `npx storybook dev -p <port> --ci`. Take the whole window, with a small `--size` if needed: a crop to `#storybook-root` cuts off what sticks out of it. In `setup`, open `page.goto("/iframe.html?id=<story-id>&viewMode=story")`. A story with a `play` function runs it on load: wait until it is done, or pick a story without one.
+**Storybook.** The same command with `--storybook --url http://localhost:6006`. To start it on a free port without a browser window: `npx storybook dev -p <port> --ci`. Take the whole window, with a small `--size` if needed: a crop to `#storybook-root` cuts off what sticks out of it. In `setup`, open `page.goto("/iframe.html?id=<story-id>&viewMode=story")`. A story with a `play` function runs it on load: wait until it is done, or pick a story without one. Try first what you can do in a story that exists, such as typing in it: anyone can then run the script. No story can show the bug: add a small one without `play` to the change. A test of the bug can be a second story, with `play`.
 
 **Before, when the fix is already in.** Make a separate worktree of the code before the fix:
 
@@ -180,7 +180,8 @@ Script for the `playwitness` plugin. Options: `--user <name>`
 - Write the steps as a user does them, with the page, the names in the UI and the values. The last one says what is expected.
 - The script must work alone: copy in what it imports from a file of your own.
 - Before and After share one block, under the After. With several bugs, each block names its bug: "Scenario: second click".
-- Name the options that the capture needed, such as `--user`, `--size` or `--storybook`; leave them out when there were none.
+- Name the options that the capture needed, such as `--user`, `--size` or `--storybook`; leave them out when there were none. What the settings file sets is not an option, unless that file is not in git: then name its `size` too, since others don't have it.
+- The script opens something that is not on the main branch yet, such as a new story? Say so above the script, and where it is.
 - An issue already has the block, and the PR used it unchanged? Link to the issue instead of repeating it.
 
 Then add one `--attach` for each file to the command that creates the issue or PR:

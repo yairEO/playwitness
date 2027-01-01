@@ -158,9 +158,11 @@ describe("playwitness", { concurrency: Math.min(5, availableParallelism()) }, ()
   });
 
   test("records a video only of steps that passed a rehearsal, and keeps none that failed", async () => {
-    const scenario = `${SETUP}export default async ({ page, caption, screenshot, expect, label }) => {
+    const scenario = `import { readdirSync } from "node:fs";
+    ${SETUP}export default async ({ page, caption, screenshot, expect, label }) => {
       await screenshot("before-any-caption");
       await caption("Products");
+      console.log("while it records:", readdirSync(import.meta.dirname).filter((name) => name === "video.webm"));
       if (label === "After") await expect(page.getByRole("heading")).toHaveText("Other", { timeout: 500 });
     };`;
     const play = (...options) => capture("video", scenario, "video.webm", ...options);
@@ -179,6 +181,8 @@ describe("playwitness", { concurrency: Math.min(5, availableParallelism()) }, ()
 
     const recording = await play("--label", "Before");
     assert.equal(recording.status, 0, recording.output);
+    // On Windows, an unfinished video in the project crashes a Vite that watches it.
+    assert.match(recording.output, /while it records: \[\]/);
     // Every WebM file starts with these bytes.
     assert.equal(readFileSync(video).subarray(0, 4).toString("hex"), "1a45dfa3");
 
