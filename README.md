@@ -48,7 +48,7 @@ npx skills add yairEO/playwitness
 
 Without that tool, copy both folders in `plugin/skills/` to your agent's skills folder. Keep them next to each other: `setup` uses the script in `capture`.
 
-The full flow was tried in Claude Code and in Antigravity. The other agents were not tried yet.
+See [what was tried so far](#what-was-tried-so-far).
 
 ## Set up a project
 
@@ -70,14 +70,54 @@ Just ask:
 
 The agent also picks it by itself when it writes about something that users see. To start it by hand in Claude Code, type `/playwitness:capture`.
 
-## It only touches your computer
+## What it can and can't do
 
-The steps click and save, so running them on real data would do harm. `playwitness` refuses to start:
+**It can**
 
-- when the app is not on `localhost`;
-- when `assertLocalBackend` in your settings finds a backend or a database on another computer, can't tell, or is missing.
+- take screenshots of the whole window or of one element
+- record a short video, with a mouse pointer, captions, and a label such as "Before" or "After"
+- sign in as one of your test users, and as another one for a bug about permissions
+- capture one component from [Storybook](https://storybook.js.org)
+- check the steps before it records: a video is only made after a rehearsal of the same steps passed
+- upload the files into an issue or a PR, with the steps and the script below them
 
-It also stops when the page goes to another site after the sign-in. No option turns this off. It can't see everything: a tunnel to a remote database looks local. The pictures show what is in your local database, so use made-up data.
+**It can't**
+
+- **Record a site that is not on your computer,** such as production, staging or a preview link. That is on purpose, and no option allows it.
+- **Undo what it saves.** The steps click and save in your local app. If they change your local database, you need your own way to reset it.
+- **Get through a real SSO login or a one-time code.** It needs a login for development, or a session that you saved.
+- **Judge a video.** The agent can't watch it. It looks at pictures from it, so play the video yourself before you share it.
+- **Use another browser than Chromium,** or capture mobile apps, desktop apps, and the browser's own dialogs.
+- **Upload to GitLab or Bitbucket.** It still makes the files, and you add them by hand.
+- **Replace your tests.** It shows a bug or a fix once. It doesn't watch for it later.
+
+### How it protects your data
+
+The steps click and save, so running them on real data would do harm. `playwitness`:
+
+- refuses an app that is not on `localhost`;
+- refuses when `assertLocalBackend` in your settings finds a backend or a database on another computer, can't tell, or is missing;
+- stops, once signed in, when a page tries to open another site;
+- blocks, once signed in, what the app in the browser sends to other computers, such as a `POST` to a remote API or a WebSocket, and tells you. Reading from them still works, so fonts and images load.
+
+**What it can't see:**
+
+- what happens during the sign-in, since some logins go through another site;
+- what your local backend sends to other systems by itself, such as emails or payments;
+- that a "local" database is a tunnel to a remote one;
+- where data goes when `assertLocalBackend` asks the app and gets a wrong answer.
+
+With `--storybook`, it doesn't check the backend, since Storybook has none. Everything in your local database can show up in the pictures, so use made-up data.
+
+### What was tried so far
+
+| | Works | Not tried yet |
+|---|---|---|
+| Agents | Claude Code, Antigravity | Codex, Cursor, GitHub Copilot, OpenCode |
+| Systems | Windows, Linux | macOS |
+| Packages | npm, Yarn | pnpm |
+| Apps | a demo app with a simple login | an SSO login, a real Storybook |
+| Uploads | a video in an issue | a PR |
 
 ## Work on the plugin
 
@@ -93,6 +133,6 @@ npx playwright install chromium
 npm test
 ```
 
-The tests leave their pictures in `demo/.playwitness/test/`. To try your changes in another project, install the plugin from your folder: `/plugin marketplace add <path to this folder>`.
+The tests leave their pictures in `demo/.playwitness/test run/`. To try your changes in another project, install the plugin from your folder: `/plugin marketplace add <path to this folder>`.
 
 The plugin has no version number on purpose: each push to `main` is an update.

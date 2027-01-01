@@ -7,7 +7,7 @@ description: "Shows a UI bug, a fix or a new UI in a GitHub issue or PR. Use it 
 
 Takes screenshots, or records a short video with a mouse pointer and captions, from a scenario you write. GitHub shows both inline.
 
-**Before anything else, read the project's `playwitness.config.mjs`**, at the root of the repository or in the app's folder. The notes at its top are about this project: locators that work, test users, and how to start the app and reset its data. Below, "the notes" means those. No such file: use the `playwitness:setup` skill first (outside Claude Code it is called `setup`).
+**Before anything else, read the project's `playwitness.config.mjs`**, at the root of the repository, or in the folder of the app or of its Playwright tests. The notes at its top are about this project: locators that work, test users, and how to start the app and reset its data. Below, "the notes" means those. No such file: use the `playwitness:setup` skill first (outside Claude Code it is called `setup`).
 
 `.playwitness/` is the git-ignored folder next to that file. Scenarios and captures go there. The paths below are relative to the folder that holds both.
 
@@ -34,7 +34,7 @@ For a bug fix, capture **Before** while the bug is still there, then **After** w
 
 - Bugs with the same steps and the same fix share one capture. For example, a second click and typing during a save are both fixed by locking the form: one video of that save shows both.
 - Make videos of at most two bugs, the ones that are hardest to understand from text: reviewers won't watch more. Two bugs that share a video use that up. The others get a screenshot, or only their text.
-- Name the files after the bug: `second-click.mjs`, `second-click-before.webm`. Each capture goes under the text about its bug, and each "Scenario" block names its bug too.
+- Name the files after the bug: `second-click.mjs`, `second-click-before.webm`, `screenshot("second-click")`. Each capture goes under the text about its bug, and each "Scenario" block names its bug too.
 
 ## 1. Write the scenario
 
@@ -97,21 +97,31 @@ Get the steps right on the code that has the bug: the fix can hide a mistake. In
 **Running app.** On another port than `url` in the settings, add `--url http://localhost:<port>`.
 
 ```bash
-node "${CLAUDE_SKILL_DIR}/scripts/playwitness.mjs" .playwitness/<branch>/scenario.mjs .playwitness/<branch>/before
+node "${CLAUDE_SKILL_DIR}/scripts/playwitness.mjs" .playwitness/<branch>/scenario.mjs .playwitness/<branch>/before --label Before
 node "${CLAUDE_SKILL_DIR}/scripts/playwitness.mjs" .playwitness/<branch>/scenario.mjs .playwitness/<branch>/before.webm --label Before --rehearse
 ```
 
-It refuses an app whose backend is not on this computer, and stops when the page goes to another site, since a scenario clicks and saves. That refusal protects real data: tell the user what it says, and leave `assertLocalBackend` as it is.
+A scenario clicks and saves, so the script protects real data. It refuses an app whose backend is not on this computer, and stops when a page tries to open another site. Tell the user what it says, and leave `assertLocalBackend` as it is.
+
+It also blocks what the app sends to other computers, and prints a line that starts with `Blocked`. Usually that is only statistics or error reports. If the steps need the answer, give a made-up one with `page.route`, and say so in the text above the capture.
 
 **Storybook.** The same command with `--storybook --url http://localhost:6006`. In `setup`, open `page.goto("/iframe.html?id=<story-id>&viewMode=story")`. A story with a `play` function runs it on load: wait until it is done, or pick a story without one.
 
-**Before, when the fix is already in.** In a separate worktree, check out the commit before the fix, start the app there on a free port, and run the script from your own checkout with that `--url`:
+**Before, when the fix is already in.** Make a separate worktree of the code before the fix:
+
+| Where the fix is | `<ref>` |
+|---|---|
+| Not committed yet | `HEAD` |
+| On a branch that is not merged | the output of `git merge-base origin/main HEAD` |
+| Merged | `<fix commit>^` |
 
 ```bash
-git worktree add --detach <folder> <fix commit>^
+git worktree add --detach <folder> <ref>
 ```
 
-If the app of that commit no longer starts, for example because the packages or the database have moved on, undo only the fix on today's code instead. In that worktree: `git checkout --detach origin/main`, then `git diff <fix commit>^ <fix commit> -- <the source folders in the notes> | git apply -R --3way`. If that conflicts, attach only the After. When you are done, stop that app and run `git worktree remove --force <folder>`.
+A new worktree has only what is in git: install the packages, and copy the env files that the app needs. Start the app there on a free port, and run the script from your own checkout with that `--url`.
+
+If the app of an old, merged fix no longer starts, for example because the packages or the database have moved on, undo only the fix on today's code instead. In that worktree: `git checkout --detach origin/main`, then `git diff <fix commit>^ <fix commit> -- <the source folders in the notes> | git apply -R --3way`. If that conflicts, attach only the After. When you are done, stop that app and run `git worktree remove --force <folder>`.
 
 The window is 1440x900, and a video has 15 fps, which stays readable inside a PR. Change it only for:
 

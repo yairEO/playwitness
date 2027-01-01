@@ -76,11 +76,13 @@ export function preparePage() {
 
 It protects real data, and the script refuses to run without it. That the page is on `localhost` proves nothing, since a local frontend can use a remote backend. `origin` is the address of the running app. Return one address, or an array of them, and throw when you can't tell. The script compares each with this computer. Find the address in a way that fits the project:
 
-- **The dev server has a proxy:** ask the running server where it sends requests. If it can't tell, add a small development-only endpoint to it that returns the proxy's target, as in the example.
+- **The dev server has a proxy:** ask the running server where it sends requests, for every route that it forwards. If it can't tell, add a small development-only endpoint to it that returns the proxy's targets, as in the example.
 - **The browser calls the backend by its full address:** read that address from what the running app serves, such as its config endpoint or script. An env file may have changed since the app started.
-- **One server serves both:** return `origin`. Then only the database is left to check.
+- **One server serves both:** return `origin`, and the address of every other API that the server itself writes to. Then only the database is left to check.
 
 Then the database: a local backend can use a remote one. If the backend can say which database it uses, return that address too, such as `postgres://localhost:5432`. If it can't, tell the user that this is not covered. A tunnel or a port-forward to a remote database also looks local.
+
+What the browser itself sends to another computer needs no check here: the script blocks that. It can't see what the backend sends.
 
 Always return what you looked up, never a fixed address: a fixed one is still "local" on the day someone points the app at staging.
 
@@ -89,7 +91,7 @@ Always return what you looked up, never a fixed address: a fixed one is still "l
 Do what the Playwright tests do, and end with a wait for something that only a signed-in user sees.
 
 - Only write down a password that is already in the repository for local tests. Any other comes from an environment variable, such as `process.env.TESTS_PASS`.
-- **SSO or a one-time code:** use the way the tests get around it. That can be a login for development, or a session they saved: `await page.context().setStorageState("<file>")`, then open the app and check that it is signed in. A session file is a secret: keep it out of git.
+- **SSO or a one-time code:** use the way the tests get around it. That can be a login for development, or a session they saved: `await page.context().setStorageState(join(import.meta.dirname, "<file>"))`, then open the app and check that it is signed in. What a session keeps in `localStorage` only works on the port it was saved on. A session file is a secret: keep it out of git.
 - No sign-in in this app: leave out `signIn` and `user`.
 
 ### `preparePage`
@@ -104,6 +106,7 @@ They are centered, at the bottom or the top of the window. Is the app's top bar 
 
 1. Add `.playwitness/` to `.gitignore`.
 2. Run `npx playwright install chromium` in that folder if the browser is missing.
+3. A Yarn project without `node_modules` needs `yarn` in place of `npx` there, and `yarn node` in place of `node` in every command below. Write that in the notes.
 
 ## 5. Test it
 
@@ -121,7 +124,7 @@ node "${CLAUDE_SKILL_DIR}/../capture/scripts/playwitness.mjs" .playwitness/setup
 | **Make `assertLocalBackend` see a remote backend** | It refuses. Start a second copy of the app on another port, with its backend set to a made-up address such as `https://backend.invalid`, and pass its `--url`. Never use a real environment for this. |
 | `--user` with the second user, if there is one | The picture shows that user |
 
-The setup is done when every row is right. Then ask the user for an issue or a PR to try the upload on.
+The setup is done when every row is right. Stop the copies of the app that you started. Then ask the user for an issue or a PR to try the upload on.
 
 ## 6. Make sure it gets used
 

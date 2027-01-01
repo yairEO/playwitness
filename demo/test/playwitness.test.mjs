@@ -1,16 +1,24 @@
-// Runs the real script on the demo app. Look at the pictures yourself too: they stay in `.playwitness/test/`.
+// Runs the real script on the demo app. Look at the pictures yourself too: they stay in `.playwitness/test run/`.
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 
 const DEMO = join(import.meta.dirname, "..");
 const SCRIPT = join(DEMO, "../plugin/skills/capture/scripts/playwitness.mjs");
-const OUT = join(DEMO, ".playwitness/test");
+// With a space, since many folders have one.
+const OUT = join(DEMO, ".playwitness/test run");
 const URL_LOCAL = "http://localhost:4273";
 const URL_REMOTE_BACKEND = "http://localhost:4274";
+// On this computer, but not one of the addresses that count as local. macOS only has it after `ifconfig lo0 alias`.
+const REMOTE = "127.0.0.2:4275";
+const URL_REDIRECT = "http://localhost:4276";
+/** What reached the "other computer". */
+const remoteHits = [];
+const fakes = [];
 const servers = [];
 const folders = [];
 
@@ -65,12 +73,31 @@ const EXAMPLE = readFileSync(join(DEMO, "../plugin/skills/capture/SKILL.md"), "u
 before(async () => {
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
+  const remote = createServer((request, response) => {
+    remoteHits.push(`${request.method} ${request.url}`);
+    if (request.url === "/bounce") response.writeHead(302, { location: `${URL_LOCAL}/home` });
+    response.end("remote");
+  });
+  remote.on("upgrade", (request, socket) => {
+    remoteHits.push(`WebSocket ${request.url}`);
+    socket.destroy();
+  });
+  const redirect = createServer((request, response) =>
+    response.writeHead(302, { location: `http://${REMOTE}/login` }).end(),
+  );
+  fakes.push(remote, redirect);
+  await new Promise((resolve) => remote.listen(4275, "127.0.0.2", resolve));
+  await new Promise((resolve) => redirect.listen(4276, "localhost", resolve));
   await startDemo(URL_LOCAL);
   await startDemo(URL_REMOTE_BACKEND, { BACKEND: "https://backend.invalid" });
 });
 
 after(() => {
   for (const server of servers) server.kill();
+  for (const fake of fakes) {
+    fake.close();
+    fake.closeAllConnections();
+  }
   for (const folder of folders) rmSync(folder, { recursive: true, force: true });
 });
 
@@ -161,13 +188,42 @@ describe("playwitness", { concurrency: 3 }, () => {
     );
   });
 
+  test("a recording that fails halfway leaves no video", async () => {
+    const scenario = `${SETUP}export default async ({ page, caption, screenshot, expect, label }) => {
+      await screenshot("before-any-caption");
+      await caption("Products");
+      if (label === "After") await expect(page.getByRole("heading")).toHaveText("Other", { timeout: 500 });
+    };`;
+    const rehearsal = await capture("halfway", scenario, "halfway.webm", "--label", "Before", "--rehearse");
+    assert.equal(rehearsal.status, 0, rehearsal.output);
+    assert.equal(existsSync(join(OUT, "halfway-stills/01-before-any-caption.jpg")), true);
+    await assertRefused(capture("halfway", scenario, "halfway.webm", "--label", "After"), /toHaveText/);
+    assert.equal(existsSync(join(OUT, "halfway.webm")), false);
+    assert.equal(existsSync(join(OUT, "halfway-stills/failed.png")), true);
+  });
+
   test("a caption about something that viewers can't see fails the rehearsal", async () => {
     const scenario = `${SETUP}export default async ({ page, caption }) => {
-    const sort = page.getByRole("button", { name: "Sort by price" });
-    await sort.click();
-    await caption("The pointer is on this button", sort);
-  };`;
-    await assertRefused(capture("covered", scenario, "covered.webm", "--rehearse"), /the mouse pointer covers it/);
+      const sort = page.getByRole("button", { name: "Sort by price" });
+      await sort.click();
+      await caption("The pointer is on this button", sort);
+      await page.evaluate(() => {
+        document.querySelector("main").innerHTML = '<input aria-label="Wide" style="height: 40px">' +
+          '<iframe style="margin: 80px 200px" srcdoc="<button>In a frame</button>"></iframe>' +
+          '<div id="tall" style="position: absolute; top: 60px; height: 780px">Tall</div>';
+      });
+      const wide = page.getByLabel("Wide");
+      await wide.click();
+      await caption("The pointer is on this input", wide);
+      const framed = page.frameLocator("iframe").getByRole("button");
+      await framed.click();
+      await caption("The pointer is on this button in a frame", framed);
+      await caption("No room for a caption", page.locator("#tall"));
+    };`;
+    const run = await capture("covered", scenario, "covered.webm", "--rehearse");
+    await assertRefused(run, /4 of the captions/);
+    assert.equal(run.output.match(/the mouse pointer covers it/g).length, 3, run.output);
+    assert.match(run.output, /so tall that the caption covers part of it/);
   });
 
   test("only records this computer", async () => {
@@ -184,8 +240,44 @@ describe("playwitness", { concurrency: 3 }, () => {
     await page.goto("http://shop.invalid/");
     await screenshot("remote");
   };`;
-    await assertRefused(capture("leaves", leaves, "leaves"), /The page went to http:\/\/shop\.invalid/);
+    await assertRefused(capture("leaves", leaves, "leaves"), /The page tried to go to http:\/\/shop\.invalid/);
     assert.deepEqual(readdirSync(join(OUT, "leaves")), []);
+  });
+
+  test("nothing that the app does can change data on another computer", async () => {
+    const act = (name, script, ...options) => {
+      const code = `${SETUP}export default async ({ page, screenshot }) => {
+        await page.evaluate(() => { ${script} });
+        await screenshot("after");
+      };`;
+      return capture(name, code, name, ...options);
+    };
+    const stopped = /The page tried to go to http:\/\/127\.0\.0\.2:4275/;
+    await assertRefused(act("opens-page", `location.href = "http://${REMOTE}/link"`), stopped);
+    await assertRefused(act("opens-tab", `open("http://${REMOTE}/tab")`), stopped);
+    await assertRefused(act("bounces", `location.href = "http://${REMOTE}/bounce"`), stopped);
+
+    const writes = await act(
+      "writes",
+      `fetch("http://${REMOTE}/write", { method: "POST", mode: "no-cors" }).catch(() => {});
+      navigator.sendBeacon("http://${REMOTE}/beacon", "x");
+      new WebSocket("ws://${REMOTE}/socket");
+      fetch("http://${REMOTE}/read", { mode: "no-cors" });`,
+    );
+    assert.equal(writes.status, 0, writes.output);
+    for (const blocked of [
+      "POST http://127.0.0.2:4275/write",
+      "POST http://127.0.0.2:4275/beacon",
+      "WebSocket ws://127",
+    ]) {
+      assert.ok(writes.output.includes(`another computer: ${blocked}`), writes.output);
+    }
+
+    // An app that sends everyone to a login elsewhere is not followed there before its backend is checked.
+    const settings = `export const assertLocalBackend = () => "https://backend.invalid";`;
+    const [scenario, out] = makeProject({ "playwitness.config.mjs": settings });
+    await assertRefused(runScript(scenario, out, "--url", URL_REDIRECT), /saves to "backend\.invalid"/);
+    assert.deepEqual(remoteHits, ["GET /read"]);
   });
 
   test("refuses a remote backend, also without a sign-in", async () => {
@@ -234,6 +326,21 @@ describe("playwitness", { concurrency: 3 }, () => {
     const refusal = await runScript(...withSettings(`export const assertLocalBackend = () => (${database});`));
     await assertRefused(refusal, /saves to "db\.invalid"/);
     assert.doesNotMatch(refusal.output, /secret/);
+  });
+
+  test("says what is wrong with the output name or the address", async () => {
+    await assertRefused(
+      capture("bad-out", SIMPLE, "v1.2"),
+      /a folder without a dot in its name, or a \.webm file, not v1\.2/,
+    );
+    await assertRefused(
+      runScript(join(OUT, "bad-out.mjs"), "out", "--url", "http://localhost:4299"),
+      /Nothing runs at/,
+    );
+    await assertRefused(
+      runScript(join(OUT, "bad-out.mjs"), "out", "--url", "https://localhost:4273"),
+      /Can't reach .+: .+/,
+    );
   });
 
   test("names the Playwright version it needs", async () => {

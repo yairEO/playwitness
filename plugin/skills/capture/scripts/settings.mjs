@@ -54,7 +54,7 @@ export function loadPlaywright(settingsFile) {
     ({ version } = require("@playwright/test/package.json"));
   } catch {
     throw new Error(
-      `${needed}, and it is not installed for ${settingsFile}. Keep that file next to the package.json that has it`,
+      `${needed}, and it is not installed for ${settingsFile}. Keep that file next to the package.json that has it. Yarn without node_modules: run this with "yarn node"`,
     );
   }
   const [major, minor] = version.split(".").map(Number);

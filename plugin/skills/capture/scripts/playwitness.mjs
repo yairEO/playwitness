@@ -5,6 +5,7 @@ import { mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { guardRemote } from "./remote-guard.mjs";
 import { assertRehearsed, forgetRehearsal, hashSteps, markRehearsed } from "./rehearsed.mjs";
 import { assertLocalBackend, isLocal, loadPlaywright, loadSettings } from "./settings.mjs";
 
@@ -16,7 +17,7 @@ const USAGE = `Usage: node playwitness.mjs <scenario.mjs> <out> [options]
   --rehearse       video only, and needed before it: plays the steps and saves the stills, without a video
   --no-login       don't sign in: for the signed-out pages
   --storybook      --url is Storybook: no sign-in, and no check of the backend, since it has none
-  --label <text>   video only: shown before every caption, e.g. "Before" or "After"
+  --label <text>   passed to the scenario, e.g. "Before" or "After". A video shows it before every caption
   --fps <n>        video only: default 15`;
 
 // GitHub's limit for a video is 100 MB on a paid plan; one this long would not be watched anyway.
@@ -26,8 +27,8 @@ const MAX_REHEARSED_SECONDS = 24;
 
 // Pixels between a caption and the window's edge. "top" starts below the app's top bar.
 const DEFAULT_CAPTION_MARGINS = { top: 64, bottom: 24 };
-/** How far from the window's edge a caption with this margin can reach: two lines of text take 56 pixels. */
-const findReach = (margin) => Math.max(120, margin + 56);
+/** How far from the window's edge a caption with this margin can reach: two lines of text take 62 pixels. */
+const findReach = (margin) => Math.max(120, margin + 62);
 /** Which of the two caption positions would cover part of `box`. */
 const findCoveredPositions = (box, height, margins) => ({
   top: box.y <= findReach(margins.top),
@@ -61,7 +62,10 @@ function readArguments() {
   const [scenario, out] = positionals;
   const [width, height] = values.size.split("x").map(Number);
   const fps = Number(values.fps);
-  if (positionals.length !== 2 || !["", ".webm"].includes(extname(out)) || !width || !height || !(fps > 0)) {
+  if (positionals.length === 2 && !["", ".webm"].includes(extname(out))) {
+    throw new Error(`<out> is a folder without a dot in its name, or a .webm file, not ${basename(out)}`);
+  }
+  if (positionals.length !== 2 || !width || !height || !(fps > 0)) {
     throw new Error(USAGE);
   }
   if (values.rehearse && extname(out) !== ".webm") throw new Error("--rehearse is for a video: end <out> with .webm");
@@ -87,7 +91,8 @@ function readArguments() {
 async function findHidden(page, locator, pointer, margins) {
   const box = await locator.boundingBox();
   const { width, height } = page.viewportSize();
-  if (!box || box.x < 0 || box.y < 0 || box.x + box.width > width || box.y + box.height > height) {
+  if (!box) return "it is hidden or gone";
+  if (box.x < 0 || box.y < 0 || box.x + box.width > width || box.y + box.height > height) {
     return "it does not fit in the window: name a smaller element";
   }
   const covered = findCoveredPositions(box, height, margins);
@@ -100,7 +105,9 @@ async function findHidden(page, locator, pointer, margins) {
   const hidden =
     overlap(box.x, box.width, pointer.x, POINTER_SIZE.width) *
     overlap(box.y, box.height, pointer.y, POINTER_SIZE.height);
-  if (hidden > box.width * box.height * MAX_HIDDEN_SHARE) {
+  // In a wide and low element, such as an input, the pointer hides what is next to it, however wide the rest is.
+  const area = Math.min(box.width, box.height * 4) * box.height;
+  if (hidden > area * MAX_HIDDEN_SHARE) {
     return "the mouse pointer covers it: `hover()` something else first, or name the tooltip if that is the point";
   }
 }
@@ -124,9 +131,11 @@ async function takeScreenshots(page, play, folder, { label, expect }) {
 async function recordVideo(page, play, { out, stillsDir, label, size, fps, rehearse, margins, expect }) {
   let lastFrame;
   let stillCount = 0;
-  const saveStill = (name) => {
+  const saveStill = async (name) => {
     stillCount += 1;
-    if (lastFrame) writeFileSync(join(stillsDir, `${String(stillCount).padStart(2, "0")}-${name}.jpg`), lastFrame);
+    const file = join(stillsDir, `${String(stillCount).padStart(2, "0")}-${name}.jpg`);
+    // There is no frame until something on the page changes.
+    writeFileSync(file, lastFrame ?? (await page.screenshot({ type: "jpeg" })));
   };
 
   await page.screencast.start({
@@ -154,7 +163,17 @@ async function recordVideo(page, play, { out, stillsDir, label, size, fps, rehea
     pointer = { x, y };
   });
   const reportPointer = () => {
-    const report = ({ clientX, clientY }) => window.playwitnessPointer(clientX, clientY);
+    const report = ({ clientX, clientY }) => {
+      let [x, y] = [clientX, clientY];
+      // Inside a frame, these count from the frame's corner.
+      for (let view = window; view !== window.top; view = view.parent) {
+        if (!view.frameElement) return; // from another origin
+        const { left, top } = view.frameElement.getBoundingClientRect();
+        x += left + view.frameElement.clientLeft;
+        y += top + view.frameElement.clientTop;
+      }
+      window.playwitnessPointer(x, y);
+    };
     window.addEventListener("mousemove", report, { capture: true, passive: true });
   };
   await page.addInitScript(reportPointer);
@@ -179,7 +198,7 @@ async function recordVideo(page, play, { out, stillsDir, label, size, fps, rehea
     );
     shownCaptions.push(overlay);
     await page.waitForTimeout(1000 + text.length * 40);
-    saveStill("caption");
+    await saveStill("caption");
     const hidden = typeof about !== "string" && (await findHidden(page, about, pointer, margins));
     if (!hidden) return;
     // Goes on, so that one rehearsal finds them all.
@@ -190,13 +209,13 @@ async function recordVideo(page, play, { out, stillsDir, label, size, fps, rehea
   /** Saves a still for the agent, which cannot watch the video. The pause lets the last step show. */
   const screenshot = async (name) => {
     await page.waitForTimeout(300);
-    saveStill(name);
+    await saveStill(name);
   };
 
   try {
     await play({ page, caption, screenshot, expect, label });
     await page.waitForTimeout(1500);
-    saveStill("end");
+    await saveStill("end");
   } finally {
     await page.screencast.stop();
   }
@@ -250,7 +269,9 @@ async function run(options) {
     if (rehearse) forgetRehearsal(out);
   });
 
-  await fetch(origin).catch(() => {
+  // "manual": a login page on another site must not be asked for before the check below.
+  await fetch(origin, { redirect: "manual" }).catch(({ message, cause }) => {
+    if (cause?.code !== "ECONNREFUSED") throw new Error(`Can't reach ${origin}: ${cause?.message ?? message}`);
     throw new Error(`Nothing runs at ${origin}. Start the app from your checkout, or pass its --url`);
   });
   if (!storybook) await assertLocalBackend(project, origin);
@@ -269,16 +290,13 @@ async function run(options) {
   page.setDefaultTimeout(15_000);
   let remotePage;
   try {
+    const blockRemote = await guardRemote(context, (origin) => {
+      remotePage ??= origin;
+      page.close().catch(() => {});
+    });
     // Off camera, so the video opens on the screen that matters.
     if (login) await settings.signIn?.(page, options.user ?? settings.user);
-    // Only signing in may pass through another site. After it, a link or a scenario can still lead to one.
-    const closeIfRemote = () => {
-      if (!/^https?:/.test(page.url()) || isLocal(page.url())) return;
-      remotePage = new URL(page.url()).origin;
-      return page.close();
-    };
-    page.on("framenavigated", closeIfRemote);
-    await closeIfRemote();
+    await blockRemote();
     await setup?.({ page });
     const margins = { ...DEFAULT_CAPTION_MARGINS, ...settings.captionMargins };
     if (isVideo)
@@ -290,7 +308,7 @@ async function run(options) {
   } catch (error) {
     await page.screenshot({ path: failedImage }).catch(() => {});
     throw remotePage
-      ? new Error(`The page went to ${remotePage}. Only an app on this computer can be recorded`)
+      ? new Error(`The page tried to go to ${remotePage}. Only an app on this computer can be recorded`)
       : error;
   } finally {
     await browser.close();
