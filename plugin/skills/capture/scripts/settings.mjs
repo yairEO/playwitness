@@ -21,9 +21,7 @@ export async function loadSettings(scenario) {
   let folder = dirname(scenario);
   while (!existsSync(join(folder, SETTINGS_FILE))) {
     if (folder === dirname(folder)) {
-      throw new Error(
-        `No ${SETTINGS_FILE} in a folder above ${scenario}. The setup skill of playwitness makes one`,
-      );
+      throw new Error(`No ${SETTINGS_FILE} in a folder above ${scenario}. The setup skill of playwitness makes one`);
     }
     folder = dirname(folder);
   }
