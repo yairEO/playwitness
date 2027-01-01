@@ -68,12 +68,12 @@ export default async ({ page, screenshot, caption, expect, label }) => {
 - `caption(text, locator)` is for a video, and does nothing for screenshots: leave it out when you only take those. It stays until the next one, and pauses long enough to be read. Say what to look at, and for a bug what was expected. The locator is the element the caption is about, the smallest that holds the point: the field, the row, the number. What is only painted, such as a text highlight or a canvas, has none: name the nearest element that shows the result. The script scrolls to it, keeps the caption clear of it, and fails when it doesn't fit in the window, is too tall to leave room for the caption, or is under the mouse pointer. Leave the locator out only when the whole page is the point. Name an element that is there both before and after the fix. The script can't tell when a panel or a menu covers the element: the stills show that.
 - **End on a frame that proves the point by itself.** "Nothing happened" is weak: hover the button that stays locked so its tooltip shows, or show the value that is still wrong. When nothing happening *is* the bug, or the result fades by itself, put what is expected in the caption before the click. Call `screenshot("result")` there.
 - Show one problem only, or bugs that share a capture (see above), and plan a video for at most 20 seconds. One that comes out up to 5 seconds longer is fine: don't record it again for that.
-- **Check each step that could go wrong unseen**, with Playwright's `expect`: that the field shows `120` after typing `120`, that the menu opened. A click that lands beside its target still succeeds, and the video then shows something else than its caption says.
+- **Check each step that could go wrong unseen**, with Playwright's `expect`: that the field shows `120` after typing `120`, that the menu opened. A click on the wrong element, or a `page.mouse.click` beside the right one, gives no error, and the video then shows something else than its caption says.
 - The same file captures both Before and After, so a check of the bug itself fails in one of them. Guard it with `label`, the `--label` option: `if (label === "After") await expect(…)`. The same for a step that the fix blocks, such as typing in a form that is now locked.
 - It signs in as `user` from the settings. For a bug that depends on permissions, add `--user <name>`; the notes list the users and their roles.
-- The pointer stays where it last clicked, on top of what you clicked, and can open a tooltip there: `hover()` a heading to move it away, or `page.mouse.move(x, y)` to a free spot when a tooltip or an open menu covers the heading. With Playwright 1.63 the pointer shows only during a click, so no still has it. Behind an open menu or dialog, `getByRole` finds nothing without `includeHidden: true`.
+- The pointer stays where it last clicked, on top of what you clicked, and can open a tooltip there: `hover()` a heading to move it away, or `page.mouse.move(x, y)` to a free spot when a tooltip or an open menu covers the heading. With Playwright 1.63 the pointer shows only during a click, so no still has it. Behind an open menu or dialog, `getByRole` may find nothing without `includeHidden: true`.
 - **Loading that is too fast to see:** hold the request back with `page.route`, and let it go when the step is done. **A feature that is off in the local data:** switch it on in the response, also with `page.route`. Say either one in the text above the capture.
-- **A drag:** one `page.mouse.move` between `down` and `up`, since each `page.mouse` call takes most of a second in a video. `screenshot()` before `up` gives a still of it.
+- **A drag:** one `page.mouse.move(x, y, { steps: 10 })` between `down` and `up`. Without `steps`, some drag code only starts the drag and drops on nothing. More than one call is slow: each `page.mouse` call takes most of a second in a video. `screenshot()` before `up` gives a still of it.
 - **A scenario that saves or deletes something** changes the local database, and plays at least twice: in the rehearsal and in the recording. Prefer steps that stop before the save, or answer the save request with `page.route` when what is saved isn't the point; say so in the text above the capture. An undo step is not enough: it doesn't run when an earlier step fails. Otherwise ask the user first, and put the data back after each run, with the command in the notes. No such command: the scenario must not save.
 
 ## 2. Capture it
@@ -121,9 +121,17 @@ git worktree add --detach <folder> <ref>
 
 A new worktree has only what is in git: install the packages, and copy the env files that the app needs. Start the app there on a free port, and run the script from your own checkout with that `--url`.
 
-If the app of an old, merged fix no longer starts, for example because the packages or the database have moved on, undo only the fix on today's code instead. In that worktree: `git checkout --detach origin/main`, then `git diff <fix commit>^ <fix commit> -- <the source folders in the notes> | git apply -R --3way`. If that conflicts, attach only the After. When you are done, stop that app and run `git worktree remove --force <folder>`.
+If the app of an old, merged fix no longer starts, for example because the packages or the database have moved on, undo only the fix on today's code instead. In that worktree, and through a file, since a pipe breaks the patch in PowerShell:
 
-The window is 1440x900, and a video has 15 fps, which stays readable inside a PR. A project can set its own `size` and `fps` in `playwitness.config.mjs`. Use other values for one capture only when the user asks, or for:
+```bash
+git checkout --detach origin/main
+git diff --binary --output=fix.patch "<fix commit>^" "<fix commit>" -- <the source folders in the notes>
+git apply -R --3way fix.patch
+```
+
+If that conflicts, attach only the After. When you are done, stop that app and run `git worktree remove --force <folder>`.
+
+The window is 1440x900, and a video has 15 fps (always 25 with Playwright 1.63), which stays readable inside a PR. A project can set its own `size` and `fps` in `playwitness.config.mjs`. Use other values for one capture only when the user asks, or for:
 
 - a wide table whose columns are cut off: `--size 1920x1200`;
 - a video of flicker or an animation: `--fps 25`, since a change shorter than a frame may not show.
@@ -136,7 +144,7 @@ When a step fails, also in `setup`, the script exits with 1, `failed.png` shows 
 
 ## 4. Attach it
 
-Needs `gh` 2.99 or newer (`gh --version`). Older: don't upgrade it yourself. Give the user the files' paths to drag into the issue or PR, and say that updating `gh` makes this automatic.
+Needs `gh` 2.99 or newer (`gh --version`), and write access to the repository: `gh repo view <owner>/<repo> --json viewerPermission` says `WRITE`, `MAINTAIN` or `ADMIN`. One of them missing: write the issue or PR without `--attach` and without the links to the files, and give the user the files' paths to drag in. Don't upgrade `gh` yourself, but say that a newer one makes this automatic.
 
 Reference each file in the body file, with a path relative to the body file. In a PR it goes under the bullet it shows. Screenshots go side by side, with a real alt text. A video goes on its own line, as the only thing in its paragraph, or it becomes a plain link. Always write above it, in short and plain English, what it shows: who does what, and what happens. A label such as "After" is not enough.
 

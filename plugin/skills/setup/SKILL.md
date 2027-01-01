@@ -18,7 +18,7 @@ Stop and tell the user if one of the first three is missing:
 | `@playwright/test` 1.63 or newer | The recorder uses the project's own copy. Ask before you install or upgrade it: the project's tests use it too. |
 | Node 22.4 or newer, or a Node 20 from 20.17 on | The scripts need it |
 | The app runs on this computer, **with a local backend and a local database** | Scenarios click and save. A shared, staging or production environment is never recorded. No backend at all, as in a library, is fine too. |
-| The code is on GitHub, and `gh` is 2.99 or newer | `gh` uploads the files. Without it, or with an older one, captures still work and the user drags the files in by hand: say so, and go on. |
+| The code is on GitHub, `gh` is 2.99 or newer, and the user may write to the repository | `gh` uploads the files. Without one of these, captures still work and the user drags the files in by hand: say so, and go on. |
 
 ## 2. Look these up, then ask the rest
 
@@ -90,7 +90,7 @@ Always return what you looked up, never a fixed address: a fixed one is still "l
 
 - **What to open:** its Storybook, or the demo page that its dev server shows, if that uses the source and not an old build. Neither there, for example because the tests serve the files themselves: write a small static server that listens on `localhost`, and keep it with the test helpers, in git. The `setup` of each scenario then opens an empty page and builds the example on it. Write in the notes how.
 - **Storybook:** add `--storybook --url http://localhost:<port>` to every command in step 5, and leave out `assertLocalBackend`: that option skips the check. In the notes, write where the stories and their ids are, in place of the test users and the data.
-- **Your own server or a demo page:** `assertLocalBackend` returns `origin`, with a comment that says why: there is no backend to look up. That is the one case for it.
+- **Your own server or a demo page:** `assertLocalBackend` returns `origin`, with a comment that says why: there is no backend to look up. Only here may you return it without looking for other addresses.
 - Skip the row about `assertLocalBackend` in step 5, and tell the user.
 - **Small components** get lost in the default window: add `export const size = "800x500";`.
 
@@ -112,7 +112,7 @@ They are centered, at the bottom or the top of the window. Is the app's top bar 
 
 ### Size and fps
 
-The window is 1440x900, and a video has 15 fps. Only for a library of small components (see above), or when the user wants other defaults, add `export const size = "1920x1200";` or `export const fps = 25;`. A larger window makes the text smaller in a PR.
+The window is 1440x900, and a video has 15 fps (always 25 with Playwright 1.63). Only for a library of small components (see above), or when the user wants other defaults, add `export const size = "1920x1200";` or `export const fps = 25;`. A larger window makes the text smaller in a PR.
 
 ## 4. The rest
 
@@ -133,10 +133,10 @@ node "${CLAUDE_SKILL_DIR}/../capture/scripts/playwitness.mjs" .playwitness/setup
 | Take screenshots, as above | The PNG shows the page signed in, with data, and nothing that `preparePage` should hide |
 | Rehearse a video: `<out>` ends with `.webm`, with `--rehearse` | The stills show the captions, and the pointer from the first click on, and neither covers what matters. With Playwright 1.63 no still shows the pointer: that is right too. |
 | The same command without `--rehearse` | There is a `.webm`. Ask the user to play it: you can't watch it. |
-| **Make `assertLocalBackend` see a remote backend** | It refuses. Start a second copy of the app on another port, with its backend set to a made-up address such as `https://backend.invalid`, and pass its `--url`. Never use a real environment for this. |
+| **Make `assertLocalBackend` see a remote backend** | It refuses. Start a second copy of the app on another port, with its backend set to a made-up address such as `https://backend.invalid`, and pass its `--url`. Never use a real environment for this. One server does everything? Use a made-up address for the database or another API that `assertLocalBackend` returns. It returns only `origin`: skip this row, and tell the user that nobody has seen the check refuse. |
 | `--user` with the second user, if there is one | The picture shows that user |
 
-The setup is done when every row is right. Stop the copies of the app that you started. Then ask the user for an issue or a PR to try the upload on.
+The setup is done when every row is right, apart from one that this skill tells you to skip. Stop the copies of the app that you started. Then ask the user for an issue or a PR to try the upload on.
 
 ## 6. Make sure it gets used
 

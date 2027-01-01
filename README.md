@@ -75,7 +75,7 @@ See [what was tried so far](#what-was-tried-so-far).
 - `@playwright/test` 1.63 or newer in your project. 1.64 makes better videos: in 1.63 the mouse pointer shows only during a click, and the FPS is always 25
 - Node 22.4 or newer, or a Node 20 from 20.17 on
 - an app that runs on your computer, **with its backend and database on your computer too**, or a UI library without a backend
-- the [GitHub CLI](https://cli.github.com) `gh`, 2.99 or newer, signed in
+- the [GitHub CLI](https://cli.github.com) `gh`, 2.99 or newer, signed in, and write access to the repo. Without them you still get the files, and add them by hand
 
 ## Set up a project
 
