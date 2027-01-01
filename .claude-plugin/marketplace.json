@@ -1,0 +1,12 @@
+{
+  "name": "playwitness",
+  "description": "Show a UI bug or a fix in a GitHub issue or PR, with screenshots or a short captioned video.",
+  "owner": { "name": "yairEO", "url": "https://github.com/yairEO" },
+  "plugins": [
+    {
+      "name": "playwitness",
+      "description": "Screenshots and short captioned videos of your local app, made with Playwright and attached to GitHub issues and PRs.",
+      "source": "./plugin"
+    }
+  ]
+}

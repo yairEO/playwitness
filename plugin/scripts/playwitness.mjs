@@ -1,0 +1,294 @@
+#!/usr/bin/env node
+// Takes screenshots of the local app or Storybook, or records a short, low-fps video with a visible mouse
+// pointer and captions, to attach to an issue or a PR. How to choose, write a scenario and attach: ../skills/capture/SKILL.md
+import { mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, extname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
+import { assertRehearsed, forgetRehearsal, hashSteps, markRehearsed } from "./rehearsed.mjs";
+import { assertLocalBackend, isLocal, loadPlaywright, loadSettings } from "./settings.mjs";
+
+const USAGE = `Usage: node playwitness.mjs <scenario.mjs> <out> [options]
+  <out>            a folder for the screenshots, or a .webm file for a video
+  --url <origin>   default: "url" in the project's playwitness.config.mjs
+  --size <WxH>     default 1440x900
+  --user <name>    who signs in, default: "user" in playwitness.config.mjs
+  --rehearse       video only, and needed before it: plays the steps and saves the stills, without a video
+  --no-login       don't sign in: for the signed-out pages
+  --storybook      --url is Storybook: no sign-in, and no check of the backend, since it has none
+  --label <text>   video only: shown before every caption, e.g. "Before" or "After"
+  --fps <n>        video only: default 15`;
+
+// GitHub's limit for a video is 100 MB on a paid plan; one this long would not be watched anyway.
+const LARGE_FILE_MB = 10;
+// Up to 25 s is fine, and a recording can take a second longer than its rehearsal.
+const MAX_REHEARSED_SECONDS = 24;
+
+// Pixels between a caption and the window's edge. "top" starts below the app's top bar.
+const DEFAULT_CAPTION_MARGINS = { top: 64, bottom: 24 };
+/** How far from the window's edge a caption with this margin can reach: two lines of text take 56 pixels. */
+const findReach = (margin) => Math.max(120, margin + 56);
+/** Which of the two caption positions would cover part of `box`. */
+const findCoveredPositions = (box, height, margins) => ({
+  top: box.y <= findReach(margins.top),
+  bottom: box.y + box.height > height - findReach(margins.bottom),
+});
+// The drawn mouse pointer, right and down from its tip. Over a table it hides little; over one value it hides the point.
+const POINTER_SIZE = { width: 16, height: 22 };
+const MAX_HIDDEN_SHARE = 0.02;
+const CAPTION_STYLE = `position: absolute; left: 50%; transform: translateX(-50%); max-width: 80%;
+  display: flex; gap: 12px; align-items: center; padding: 10px 18px; border-radius: 8px;
+  background: rgba(17, 24, 39, .92); color: white; font: 600 16px system-ui, sans-serif;`;
+const LABEL_STYLE = "padding: 2px 10px; border-radius: 6px; background: #c2410c; white-space: nowrap;";
+
+const escapeHtml = (text) => text.replace(/[&<>"]/g, (char) => `&#${char.charCodeAt(0)};`);
+
+function readArguments() {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    allowNegative: true,
+    options: {
+      label: { type: "string" },
+      url: { type: "string" },
+      size: { type: "string", default: "1440x900" },
+      fps: { type: "string", default: "15" },
+      login: { type: "boolean", default: true },
+      storybook: { type: "boolean", default: false },
+      rehearse: { type: "boolean", default: false },
+      user: { type: "string" },
+    },
+  });
+  const [scenario, out] = positionals;
+  const [width, height] = values.size.split("x").map(Number);
+  const fps = Number(values.fps);
+  if (positionals.length !== 2 || !["", ".webm"].includes(extname(out)) || !width || !height || !(fps > 0)) {
+    throw new Error(USAGE);
+  }
+  if (values.rehearse && extname(out) !== ".webm") throw new Error("--rehearse is for a video: end <out> with .webm");
+  // Without this, the app itself would be captured at the default address, and its backend not checked.
+  if (values.storybook && !values.url) throw new Error("--storybook needs the --url of Storybook");
+
+  return {
+    scenario: resolve(scenario),
+    out: resolve(out),
+    isVideo: extname(out) === ".webm",
+    label: values.label,
+    url: values.url,
+    size: { width, height },
+    fps,
+    login: values.login && !values.storybook,
+    storybook: values.storybook,
+    rehearse: values.rehearse,
+    user: values.user,
+  };
+}
+
+/** What keeps a viewer from seeing `locator`, which a caption is about. `pointer` is where the mouse pointer is drawn. */
+async function findHidden(page, locator, pointer, margins) {
+  const box = await locator.boundingBox();
+  const { width, height } = page.viewportSize();
+  if (!box || box.x < 0 || box.y < 0 || box.x + box.width > width || box.y + box.height > height) {
+    return "it does not fit in the window: name a smaller element";
+  }
+  const covered = findCoveredPositions(box, height, margins);
+  if (covered.top && covered.bottom) {
+    return "it is so tall that the caption covers part of it: name a smaller element";
+  }
+  if (!pointer) return;
+  const overlap = (start, length, from, size) =>
+    Math.max(0, Math.min(start + length, from + size) - Math.max(start, from));
+  const hidden =
+    overlap(box.x, box.width, pointer.x, POINTER_SIZE.width) *
+    overlap(box.y, box.height, pointer.y, POINTER_SIZE.height);
+  if (hidden > box.width * box.height * MAX_HIDDEN_SHARE) {
+    return "the mouse pointer covers it: `hover()` something else first, or name the tooltip if that is the point";
+  }
+}
+
+/** Runs the scenario without a pointer or captions, and saves what it asks for. */
+async function takeScreenshots(page, play, folder, { label, expect }) {
+  const files = [];
+  const screenshot = async (name, locator) => {
+    const file = join(folder, `${name}.png`);
+    // A click returns before the page has drawn its result. In a video, the captions give it that time.
+    await page.waitForTimeout(1000);
+    await (locator ?? page).screenshot({ path: file, animations: "disabled" });
+    files.push(file);
+  };
+  await play({ page, screenshot, caption: async () => {}, expect, label });
+  if (!files.length) throw new Error("The scenario never called `screenshot(name)`. For a video, end <out> with .webm");
+  for (const file of files) console.log(`Screenshot: ${file}`);
+}
+
+/** Plays the scenario with pointer and captions. A rehearsal is the same, at the same speed, but saves no video. */
+async function recordVideo(page, play, { out, stillsDir, label, size, fps, rehearse, margins, expect }) {
+  let lastFrame;
+  let stillCount = 0;
+  const saveStill = (name) => {
+    stillCount += 1;
+    if (lastFrame) writeFileSync(join(stillsDir, `${String(stillCount).padStart(2, "0")}-${name}.jpg`), lastFrame);
+  };
+
+  await page.screencast.start({
+    path: rehearse ? undefined : out,
+    size,
+    fps,
+    onFrame: ({ data }) => {
+      lastFrame = data;
+    },
+  });
+  const startedAt = Date.now();
+  await page.screencast.showActions({
+    duration: 700,
+    style: {
+      point: "width: 28px; height: 28px; border-radius: 50%; background: rgba(255, 60, 60, .55)",
+      title: "display: none",
+    },
+  });
+  const labelHtml = label ? `<span style="${LABEL_STYLE}">${escapeHtml(label)}</span>` : "";
+  const shownCaptions = [];
+  let hiddenCount = 0;
+  // The pointer is drawn from the first step on, not where `setup` left it, and stays there when a page loads.
+  let pointer;
+  await page.exposeFunction("playwitnessPointer", (x, y) => {
+    pointer = { x, y };
+  });
+  const reportPointer = () => {
+    const report = ({ clientX, clientY }) => window.playwitnessPointer(clientX, clientY);
+    window.addEventListener("mousemove", report, { capture: true, passive: true });
+  };
+  await page.addInitScript(reportPointer);
+  await page.evaluate(reportPointer);
+  /**
+   * Shows `text` until the next caption, and waits long enough for it to be read. `about` is the element it is about:
+   * the caption stays clear of it, and it must be visible. Or "top", to only place the caption there.
+   */
+  const caption = async (text, about = "bottom") => {
+    let position = about;
+    if (typeof about !== "string") {
+      await about.scrollIntoViewIfNeeded();
+      const box = await about.boundingBox();
+      const covered = box && findCoveredPositions(box, size.height, margins);
+      position = covered?.bottom && !covered.top ? "top" : "bottom";
+    }
+    const margin = margins[position];
+    if (margin === undefined) throw new Error(`caption position is "bottom" or "top", not "${position}"`);
+    await shownCaptions.pop()?.dispose();
+    const overlay = await page.screencast.showOverlay(
+      `<div style="${CAPTION_STYLE} ${position}: ${margin}px;">${labelHtml}<span>${escapeHtml(text)}</span></div>`,
+    );
+    shownCaptions.push(overlay);
+    await page.waitForTimeout(1000 + text.length * 40);
+    saveStill("caption");
+    const hidden = typeof about !== "string" && (await findHidden(page, about, pointer, margins));
+    if (!hidden) return;
+    // Goes on, so that one rehearsal finds them all.
+    hiddenCount += 1;
+    console.error(`Caption "${text}": viewers can't see what it is about, ${hidden}`);
+  };
+
+  /** Saves a still for the agent, which cannot watch the video. The pause lets the last step show. */
+  const screenshot = async (name) => {
+    await page.waitForTimeout(300);
+    saveStill(name);
+  };
+
+  try {
+    await play({ page, caption, screenshot, expect, label });
+    await page.waitForTimeout(1500);
+    saveStill("end");
+  } finally {
+    await page.screencast.stop();
+  }
+
+  if (hiddenCount) throw new Error(`${hiddenCount} of the captions are about something that viewers can't see`);
+
+  const seconds = Math.round((Date.now() - startedAt) / 1000);
+  if (rehearse) {
+    const isLong = seconds > MAX_REHEARSED_SECONDS;
+    console.log(`Rehearsed (${seconds} s${isLong ? ", too long: shorten it before you record" : ""})`);
+    console.log(`Stills: ${stillsDir}`);
+    console.log("Read every still. When all are right, record with the same command without --rehearse.");
+    return;
+  }
+  const megabytes = statSync(out).size / 1024 / 1024;
+  console.log(`Video:  ${out} (${seconds} s, ${megabytes.toFixed(2)} MB)`);
+  console.log(`Stills: ${stillsDir}`);
+  if (megabytes > LARGE_FILE_MB) console.warn("Over 10 MB: shorten the scenario or lower --size.");
+}
+
+async function run(options) {
+  const { scenario, out, isVideo, label, size, fps, login, storybook, rehearse } = options;
+  const project = await loadSettings(scenario);
+  const { settings } = project;
+  const url = options.url ?? settings.url;
+  if (!url) throw new Error(`${project.file} has no \`url\`: add it, or pass --url`);
+  if (!isLocal(url)) throw new Error(`Only an app on this computer can be recorded, not ${url}`);
+  const { origin } = new URL(url);
+  if (options.user && !settings.signIn) throw new Error(`--user needs \`signIn\` in ${project.file}`);
+  if (isVideo && !rehearse) assertRehearsed(scenario, out);
+  if (rehearse) forgetRehearsal(out);
+  const steps = hashSteps(scenario);
+  await fetch(origin).catch(() => {
+    throw new Error(`Nothing runs at ${origin}. Start the app from your checkout, or pass its --url`);
+  });
+  if (!storybook) await assertLocalBackend(project, origin);
+  const { chromium, expect, selectors } = loadPlaywright(project.file);
+
+  const { default: play, setup } = await import(pathToFileURL(scenario).href);
+  if (typeof play !== "function") throw new Error(`${scenario} must export a default function`);
+
+  const imagesDir = isVideo ? out.replace(/\.webm$/, "-stills") : out;
+  const failedImage = join(imagesDir, "failed.png");
+  // What an earlier run left must not pass for this one's. The screenshots folder may hold other files.
+  rmSync(failedImage, { force: true });
+  if (isVideo) {
+    rmSync(out, { force: true });
+    rmSync(imagesDir, { recursive: true, force: true });
+  }
+  mkdirSync(imagesDir, { recursive: true });
+
+  selectors.setTestIdAttribute(settings.testIdAttribute ?? "data-testid");
+  const browser = await chromium.launch({ channel: "chromium" });
+  const context = await browser.newContext({ baseURL: origin, viewport: size, colorScheme: "light" });
+  if (settings.preparePage) await context.addInitScript(settings.preparePage);
+  const page = await context.newPage();
+  page.setDefaultTimeout(15_000);
+  let remotePage;
+  try {
+    // Off camera, so the video opens on the screen that matters.
+    if (login) await settings.signIn?.(page, options.user ?? settings.user);
+    // Only signing in may pass through another site. After it, a link or a scenario can still lead to one.
+    const closeIfRemote = () => {
+      if (!/^https?:/.test(page.url()) || isLocal(page.url())) return;
+      remotePage = new URL(page.url()).origin;
+      return page.close();
+    };
+    page.on("framenavigated", closeIfRemote);
+    await closeIfRemote();
+    await setup?.({ page });
+    const margins = { ...DEFAULT_CAPTION_MARGINS, ...settings.captionMargins };
+    if (isVideo)
+      await recordVideo(page, play, { out, stillsDir: imagesDir, label, size, fps, rehearse, margins, expect });
+    else await takeScreenshots(page, play, out, { label, expect });
+    if (rehearse) markRehearsed(out, steps);
+  } catch (error) {
+    // A video of steps that went wrong is of no use, and could be attached by mistake.
+    if (isVideo) rmSync(out, { force: true });
+    await page.screenshot({ path: failedImage }).catch(() => {});
+    throw remotePage
+      ? new Error(`The page went to ${remotePage}. Only an app on this computer can be recorded`)
+      : error;
+  } finally {
+    await browser.close();
+  }
+}
+
+try {
+  const options = readArguments();
+  mkdirSync(dirname(options.out), { recursive: true });
+  await run(options);
+} catch (error) {
+  console.error(`${basename(import.meta.filename)}: ${error.message}`);
+  process.exitCode = 1;
+}

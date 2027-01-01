@@ -1,0 +1,63 @@
+// Reads the project's own settings, and loads the project's own Playwright: an installed plugin has neither near it.
+import { existsSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const SETTINGS_FILE = "playwitness.config.mjs";
+// `page.screencast` has `fps` and `style` since this version.
+const MIN_PLAYWRIGHT = [1, 64];
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/** Empty when `address` names no host. */
+const hostOf = (address) => (URL.canParse(address) ? new URL(address).hostname : "");
+export const isLocal = (address) => LOCAL_HOSTS.has(hostOf(address));
+
+/** The settings that are closest above the scenario, so that it doesn't matter where the command runs. */
+export async function loadSettings(scenario) {
+  let folder = dirname(scenario);
+  while (!existsSync(join(folder, SETTINGS_FILE))) {
+    if (folder === dirname(folder)) {
+      throw new Error(
+        `No ${SETTINGS_FILE} in a folder above ${scenario}. Use the \`playwitness:setup\` skill to make one`,
+      );
+    }
+    folder = dirname(folder);
+  }
+  const file = join(folder, SETTINGS_FILE);
+  return { file, settings: await import(pathToFileURL(file).href) };
+}
+
+/** Throws unless the project's own check says that everything the app at `origin` saves to is on this computer. */
+export async function assertLocalBackend({ file, settings }, origin) {
+  if (typeof settings.assertLocalBackend !== "function") {
+    throw new Error(`${file} must export \`assertLocalBackend\`. Without it, a scenario could change real data`);
+  }
+  const addresses = [await settings.assertLocalBackend(origin)].flat();
+  if (!addresses.length || !addresses.every(hostOf)) {
+    throw new Error(
+      "`assertLocalBackend` must return the full address, such as http://localhost:8080, of everything that the app saves to",
+    );
+  }
+  const remote = addresses.find((address) => !isLocal(address));
+  // Only the host: the address of a database can hold a password.
+  if (remote) throw new Error(`${origin} saves to "${hostOf(remote)}", which is not on this computer`);
+}
+
+export function loadPlaywright(settingsFile) {
+  const require = createRequire(settingsFile);
+  const needed = `playwitness needs @playwright/test ${MIN_PLAYWRIGHT.join(".")} or newer`;
+  let version;
+  try {
+    ({ version } = require("@playwright/test/package.json"));
+  } catch {
+    throw new Error(
+      `${needed}, and it is not installed for ${settingsFile}. Keep that file next to the package.json that has it`,
+    );
+  }
+  const [major, minor] = version.split(".").map(Number);
+  if (major < MIN_PLAYWRIGHT[0] || (major === MIN_PLAYWRIGHT[0] && minor < MIN_PLAYWRIGHT[1])) {
+    throw new Error(`${needed}, and this project has ${version}`);
+  }
+  return require("@playwright/test");
+}

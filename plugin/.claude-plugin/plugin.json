@@ -1,0 +1,6 @@
+{
+  "name": "playwitness",
+  "description": "Screenshots and short captioned videos of your local app, made with Playwright and attached to GitHub issues and PRs.",
+  "author": { "name": "yairEO", "url": "https://github.com/yairEO" },
+  "repository": "https://github.com/yairEO/playwitness"
+}

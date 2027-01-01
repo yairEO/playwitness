@@ -1,0 +1,218 @@
+// Runs the real script on the demo app. Look at the pictures yourself too: they stay in `.playwitness/test/`.
+import assert from "node:assert/strict";
+import { execFile, spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, describe, test } from "node:test";
+
+const DEMO = join(import.meta.dirname, "..");
+const SCRIPT = join(DEMO, "../plugin/scripts/playwitness.mjs");
+const OUT = join(DEMO, ".playwitness/test");
+const URL_LOCAL = "http://localhost:4273";
+const URL_REMOTE_BACKEND = "http://localhost:4274";
+const servers = [];
+const folders = [];
+
+function startDemo(url, env = {}) {
+  const server = spawn(process.execPath, [join(DEMO, "server.mjs")], {
+    env: { ...process.env, PORT: new URL(url).port, ...env },
+  });
+  servers.push(server);
+  return new Promise((resolve, reject) => {
+    server.stdout.once("data", resolve);
+    server.once("exit", () => reject(new Error(`The demo app did not start at ${url}`)));
+  });
+}
+
+/** Saves `code` as a scenario, runs the script on it, and returns how that ended. */
+function capture(name, code, out, ...options) {
+  const scenario = join(OUT, `${name}.mjs`);
+  writeFileSync(scenario, code);
+  return runScript(scenario, join(OUT, out), "--url", URL_LOCAL, ...options);
+}
+
+function runScript(...args) {
+  return new Promise((resolve) => {
+    execFile(process.execPath, [SCRIPT, ...args], { cwd: tmpdir() }, (error, stdout, stderr) => {
+      resolve({ status: error ? error.code : 0, output: stdout + stderr });
+    });
+  });
+}
+
+async function assertRefused(run, reason) {
+  const { status, output } = await run;
+  assert.equal(status, 1, output);
+  assert.match(output, reason);
+}
+
+/** A project in another folder, so nothing of the demo is found from there. */
+function makeProject(files) {
+  const folder = mkdtempSync(join(tmpdir(), "playwitness-"));
+  folders.push(folder);
+  for (const [path, content] of Object.entries({ "scenario.mjs": "export default () => {};", ...files })) {
+    mkdirSync(join(folder, path, ".."), { recursive: true });
+    writeFileSync(join(folder, path), content);
+  }
+  return [join(folder, "scenario.mjs"), join(folder, "out"), "--url", URL_LOCAL];
+}
+
+const SETUP = `export const setup = ({ page }) => page.goto("/home");\n`;
+const SIMPLE = `${SETUP}export default async ({ page, screenshot }) => { await screenshot("home"); };`;
+// The example that agents copy must work.
+const EXAMPLE = readFileSync(join(DEMO, "../plugin/skills/capture/SKILL.md"), "utf8").match(/```js\r?\n(.*?)```/s)[1];
+
+before(async () => {
+  rmSync(OUT, { recursive: true, force: true });
+  mkdirSync(OUT, { recursive: true });
+  await startDemo(URL_LOCAL);
+  await startDemo(URL_REMOTE_BACKEND, { BACKEND: "https://backend.invalid" });
+});
+
+after(() => {
+  for (const server of servers) server.kill();
+  for (const folder of folders) rmSync(folder, { recursive: true, force: true });
+});
+
+// Three at a time: with more, a sign-in can time out on a small computer.
+describe("playwitness", { concurrency: 3 }, () => {
+  test("takes screenshots as the default user, with the settings of the project", async () => {
+    const { status, output } = await capture(
+      "shots",
+      `${SETUP}export default async ({ page, screenshot, expect }) => {
+      await expect(page.getByTestId("user")).toHaveText("user");
+      await expect(page.getByText("Devtools")).toHaveCount(0);
+      await screenshot("page");
+      await screenshot("table", page.getByRole("table"));
+    };`,
+      "shots",
+    );
+    assert.equal(status, 0, output);
+    assert.deepEqual(readdirSync(join(OUT, "shots")).sort(), ["page.png", "table.png"]);
+  });
+
+  test("signs in as --user, and not at all with --no-login", async () => {
+    const second = await capture(
+      "second-user",
+      `${SETUP}export default async ({ page, screenshot, expect }) => {
+      await expect(page.getByTestId("user")).toHaveText("viewer");
+      await screenshot("home");
+    };`,
+      "second-user",
+      "--user",
+      "viewer",
+    );
+    assert.equal(second.status, 0, second.output);
+    const signedOut = await capture(
+      "signed-out",
+      `${SETUP}export default async ({ page, screenshot, expect }) => {
+      await expect(page.getByRole("heading")).toHaveText("Sign in");
+      await screenshot("login");
+    };`,
+      "signed-out",
+      "--no-login",
+    );
+    assert.equal(signedOut.status, 0, signedOut.output);
+  });
+
+  test("records a video only of steps that passed a rehearsal", async () => {
+    await assertRefused(capture("example", EXAMPLE, "example.webm"), /have not passed a rehearsal/);
+
+    const rehearsal = await capture("example", EXAMPLE, "example.webm", "--label", "Before", "--rehearse");
+    assert.equal(rehearsal.status, 0, rehearsal.output);
+    assert.equal(existsSync(join(OUT, "example.webm")), false);
+    const stills = ["01-caption.jpg", "02-caption.jpg", "03-caption.jpg", "04-comment-after-sort.jpg", "05-end.jpg"];
+    assert.deepEqual(readdirSync(join(OUT, "example-stills")).sort(), stills);
+
+    const video = await capture("example", EXAMPLE, "example.webm", "--label", "Before");
+    assert.equal(video.status, 0, video.output);
+    // Every WebM file starts with these bytes.
+    assert.equal(readFileSync(join(OUT, "example.webm")).subarray(0, 4).toString("hex"), "1a45dfa3");
+
+    await assertRefused(capture("example", `${EXAMPLE}\n`, "example.webm"), /have not passed a rehearsal/);
+  });
+
+  test("a check that fails leaves a picture of where it stopped, and no video", async () => {
+    // The demo app has the bug, so what the example checks for After must fail.
+    await assertRefused(capture("fails", EXAMPLE, "fails.webm", "--label", "After", "--rehearse"), /Two more, please/);
+    assert.equal(existsSync(join(OUT, "fails.webm")), false);
+    assert.equal(existsSync(join(OUT, "fails-stills/failed.png")), true);
+    await assertRefused(capture("fails", EXAMPLE, "fails.webm", "--label", "After"), /have not passed a rehearsal/);
+  });
+
+  test("a caption about something that viewers can't see fails the rehearsal", async () => {
+    const scenario = `${SETUP}export default async ({ page, caption }) => {
+    const sort = page.getByRole("button", { name: "Sort by price" });
+    await sort.click();
+    await caption("The pointer is on this button", sort);
+  };`;
+    await assertRefused(capture("covered", scenario, "covered.webm", "--rehearse"), /the mouse pointer covers it/);
+  });
+
+  test("only records this computer", async () => {
+    const [scenario, out] = [join(OUT, "remote.mjs"), join(OUT, "remote")];
+    writeFileSync(scenario, SIMPLE);
+    await assertRefused(runScript(scenario, out, "--url", "https://example.com"), /Only an app on this computer/);
+    await assertRefused(
+      runScript(scenario, out, "--url", "http://localhost.example.com"),
+      /Only an app on this computer/,
+    );
+
+    const leaves = `export default async ({ page, screenshot }) => {
+    await page.route("http://shop.invalid/**", (route) => route.fulfill({ body: "remote", contentType: "text/html" }));
+    await page.goto("http://shop.invalid/");
+    await screenshot("remote");
+  };`;
+    await assertRefused(capture("leaves", leaves, "leaves"), /The page went to http:\/\/shop\.invalid/);
+    assert.deepEqual(readdirSync(join(OUT, "leaves")), []);
+  });
+
+  test("refuses a remote backend, also without a sign-in", async () => {
+    const [scenario, out] = [join(OUT, "backend.mjs"), join(OUT, "backend")];
+    writeFileSync(scenario, SIMPLE);
+    const args = [scenario, out, "--url", URL_REMOTE_BACKEND];
+    await assertRefused(runScript(...args), /saves to "backend\.invalid", which is not on this computer/);
+    await assertRefused(runScript(...args, "--no-login"), /saves to "backend\.invalid"/);
+    assert.equal(existsSync(out), false);
+  });
+
+  test("--storybook skips the sign-in and the check of the backend, and needs its own --url", async () => {
+    const [scenario, out] = [join(OUT, "story.mjs"), join(OUT, "story")];
+    writeFileSync(
+      scenario,
+      `${SETUP}export default async ({ page, screenshot, expect }) => {
+      await expect(page.getByRole("heading")).toHaveText("Sign in");
+      await screenshot("story");
+    };`,
+    );
+    const story = await runScript(scenario, out, "--storybook", "--url", URL_REMOTE_BACKEND);
+    assert.equal(story.status, 0, story.output);
+    await assertRefused(runScript(scenario, out, "--storybook"), /needs the --url of Storybook/);
+  });
+
+  test("refuses without settings, or when they can't tell which backend is used", async () => {
+    const withSettings = (code) => makeProject({ "playwitness.config.mjs": code });
+    await assertRefused(runScript(...makeProject({})), /No playwitness\.config\.mjs/);
+    await assertRefused(runScript(...withSettings("")), /must export `assertLocalBackend`/);
+    const answers = ["undefined", "true", "[]", `"localhost:8080"`, `[undefined]`];
+    for (const answer of answers) {
+      const settings = withSettings(`export const assertLocalBackend = () => (${answer});`);
+      await assertRefused(runScript(...settings), /must return the full address/);
+    }
+    const database = `["http://localhost:1", "postgres://me:secret@db.invalid:5432/shop"]`;
+    const refusal = await runScript(...withSettings(`export const assertLocalBackend = () => (${database});`));
+    await assertRefused(refusal, /saves to "db\.invalid"/);
+    assert.doesNotMatch(refusal.output, /secret/);
+  });
+
+  test("names the Playwright version it needs", async () => {
+    const settings = "export const assertLocalBackend = (origin) => origin;";
+    const project = { "playwitness.config.mjs": settings };
+    await assertRefused(
+      runScript(...makeProject(project)),
+      /needs @playwright\/test 1\.64 or newer, and it is not installed/,
+    );
+    const old = { ...project, "node_modules/@playwright/test/package.json": `{ "version": "1.63.2" }` };
+    await assertRefused(runScript(...makeProject(old)), /1\.64 or newer, and this project has 1\.63\.2/);
+  });
+});
