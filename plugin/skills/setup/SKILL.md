@@ -90,6 +90,7 @@ Always return what you looked up, never a fixed address: a fixed one is still "l
 
 - **What to open:** its Storybook, or the demo page that its dev server shows, if that uses the source and not an old build. Neither there, for example because the tests serve the files themselves: write a small static server that listens on `localhost`, and keep it with the test helpers, in git. The `setup` of each scenario then opens an empty page and builds the example on it. Write in the notes how.
 - **`assertLocalBackend`** returns `origin`, with a comment that says why: there is no backend to look up. That is the one case for it. Skip the row about it in step 5, and tell the user.
+- **Small components** get lost in the default window: add `export const size = "800x500";`.
 
 ### `signIn`
 
@@ -109,7 +110,7 @@ They are centered, at the bottom or the top of the window. Is the app's top bar 
 
 ### Size and fps
 
-The window is 1440x900, and a video has 15 fps. Only when the user wants other defaults, add `export const size = "1920x1200";` or `export const fps = 25;`. A larger window makes the text smaller in a PR.
+The window is 1440x900, and a video has 15 fps. Only for a library of small components (see above), or when the user wants other defaults, add `export const size = "1920x1200";` or `export const fps = 25;`. A larger window makes the text smaller in a PR.
 
 ## 4. The rest
 
