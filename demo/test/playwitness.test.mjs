@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 
@@ -107,8 +107,8 @@ after(() => {
   for (const folder of folders) rmSync(folder, { recursive: true, force: true });
 });
 
-// Three at a time: with more, a sign-in can time out on a small computer.
-describe("playwitness", { concurrency: 3 }, () => {
+// At most one for each processor core: with more, a sign-in can time out.
+describe("playwitness", { concurrency: Math.min(5, availableParallelism()) }, () => {
   test("takes screenshots as the default user, with the settings of the project", async () => {
     const { status, output } = await capture(
       "shots",
@@ -148,29 +148,42 @@ describe("playwitness", { concurrency: 3 }, () => {
     assert.equal(signedOut.status, 0, signedOut.output);
   });
 
-  test("records a video only of steps that passed a rehearsal", async () => {
-    await assertRefused(capture("example", EXAMPLE, "example.webm"), /have not passed a rehearsal/);
-
+  test("the example in the skill passes a rehearsal", async () => {
     const rehearsal = await capture("example", EXAMPLE, "example.webm", "--label", "Before", "--rehearse");
     assert.equal(rehearsal.status, 0, rehearsal.output);
-    assert.equal(existsSync(join(OUT, "example.webm")), false);
     const stills = ["01-caption.jpg", "02-caption.jpg", "03-caption.jpg", "04-comment-after-sort.jpg", "05-end.jpg"];
     assert.deepEqual(readdirSync(join(OUT, "example-stills")).sort(), stills);
-
-    const video = await capture("example", EXAMPLE, "example.webm", "--label", "Before");
-    assert.equal(video.status, 0, video.output);
-    // Every WebM file starts with these bytes.
-    assert.equal(readFileSync(join(OUT, "example.webm")).subarray(0, 4).toString("hex"), "1a45dfa3");
-
-    await assertRefused(capture("example", `${EXAMPLE}\n`, "example.webm"), /have not passed a rehearsal/);
   });
 
-  test("a check that fails leaves a picture of where it stopped, and no video", async () => {
-    // The demo app has the bug, so what the example checks for After must fail.
-    await assertRefused(capture("fails", EXAMPLE, "fails.webm", "--label", "After", "--rehearse"), /Two more, please/);
-    assert.equal(existsSync(join(OUT, "fails.webm")), false);
-    assert.equal(existsSync(join(OUT, "fails-stills/failed.png")), true);
-    await assertRefused(capture("fails", EXAMPLE, "fails.webm", "--label", "After"), /have not passed a rehearsal/);
+  test("records a video only of steps that passed a rehearsal, and keeps none that failed", async () => {
+    const scenario = `${SETUP}export default async ({ page, caption, screenshot, expect, label }) => {
+      await screenshot("before-any-caption");
+      await caption("Products");
+      if (label === "After") await expect(page.getByRole("heading")).toHaveText("Other", { timeout: 500 });
+    };`;
+    const play = (...options) => capture("video", scenario, "video.webm", ...options);
+    const [video, failedImage] = [join(OUT, "video.webm"), join(OUT, "video-stills/failed.png")];
+    await assertRefused(play(), /have not passed a rehearsal/);
+
+    await assertRefused(play("--label", "After", "--rehearse"), /toHaveText/);
+    assert.equal(existsSync(failedImage), true);
+    await assertRefused(play("--label", "After"), /have not passed a rehearsal/);
+
+    const rehearsal = await play("--label", "Before", "--rehearse");
+    assert.equal(rehearsal.status, 0, rehearsal.output);
+    assert.equal(existsSync(video), false);
+    assert.equal(existsSync(failedImage), false);
+    assert.equal(existsSync(join(OUT, "video-stills/01-before-any-caption.jpg")), true);
+
+    const recording = await play("--label", "Before");
+    assert.equal(recording.status, 0, recording.output);
+    // Every WebM file starts with these bytes.
+    assert.equal(readFileSync(video).subarray(0, 4).toString("hex"), "1a45dfa3");
+
+    await assertRefused(play("--label", "After"), /toHaveText/);
+    assert.equal(existsSync(video), false);
+    assert.equal(existsSync(failedImage), true);
+    await assertRefused(capture("video", `${scenario}\n`, "video.webm"), /have not passed a rehearsal/);
   });
 
   test("a check without `await` fails the rehearsal too", async () => {
@@ -192,20 +205,6 @@ describe("playwitness", { concurrency: 3 }, () => {
       readdirSync(OUT).filter((name) => name.startsWith("stale")),
       ["stale.mjs"],
     );
-  });
-
-  test("a recording that fails halfway leaves no video", async () => {
-    const scenario = `${SETUP}export default async ({ page, caption, screenshot, expect, label }) => {
-      await screenshot("before-any-caption");
-      await caption("Products");
-      if (label === "After") await expect(page.getByRole("heading")).toHaveText("Other", { timeout: 500 });
-    };`;
-    const rehearsal = await capture("halfway", scenario, "halfway.webm", "--label", "Before", "--rehearse");
-    assert.equal(rehearsal.status, 0, rehearsal.output);
-    assert.equal(existsSync(join(OUT, "halfway-stills/01-before-any-caption.jpg")), true);
-    await assertRefused(capture("halfway", scenario, "halfway.webm", "--label", "After"), /toHaveText/);
-    assert.equal(existsSync(join(OUT, "halfway.webm")), false);
-    assert.equal(existsSync(join(OUT, "halfway-stills/failed.png")), true);
   });
 
   test("a caption about something that viewers can't see fails the rehearsal", async () => {

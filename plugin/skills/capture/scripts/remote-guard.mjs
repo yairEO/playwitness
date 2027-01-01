@@ -2,7 +2,7 @@
 import { LOCAL_HOSTS } from "./settings.mjs";
 
 const READS = new Set(["GET", "HEAD", "OPTIONS"]);
-const isRemote = (url) => /^(https?|wss?):/.test(url.protocol) && !LOCAL_HOSTS.has(url.hostname);
+export const isRemote = (url) => /^(https?|wss?):/.test(url.protocol) && !LOCAL_HOSTS.has(url.hostname);
 
 /** A page in a frame, such as an embedded map, may be remote. The page itself may not. */
 function opensPage(request) {

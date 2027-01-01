@@ -4,9 +4,14 @@
   "type": "module",
   "scripts": {
     "start": "node server.mjs",
-    "test": "node --test --test-timeout=120000"
+    "test": "node --test --test-timeout=120000",
+    "format": "prettier --write \"**/*.mjs\" \"../plugin/**/*.mjs\"",
+    "format:check": "prettier --check \"**/*.mjs\" \"../plugin/**/*.mjs\"",
+    "check": "npm run format:check && npm test",
+    "prepare": "git config core.hooksPath .githooks"
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.1"
+    "@playwright/test": "^1.66.1",
+    "prettier": "3.10.3"
   }
 }

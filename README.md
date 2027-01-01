@@ -131,7 +131,7 @@ With `--storybook`, it doesn't check the backend, since Storybook has none. Ever
 cd demo
 npm install
 npx playwright install chromium
-npm test
+npm run check
 ```
 
 On a Mac, first run `sudo ifconfig lo0 alias 127.0.0.2`. The tests use that address as "another computer", and macOS doesn't have it until you add it.
