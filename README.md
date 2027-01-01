@@ -104,6 +104,7 @@ The steps click and save, so running them on real data would do harm. `playwitne
 
 - what happens during the sign-in, since some logins go through another site;
 - what your local backend sends to other systems by itself, such as emails or payments;
+- what a script sends on purpose without the page, with Playwright's `page.request`;
 - that a "local" database is a tunnel to a remote one;
 - where data goes when `assertLocalBackend` asks the app and gets a wrong answer.
 
@@ -132,6 +133,8 @@ npm install
 npx playwright install chromium
 npm test
 ```
+
+On a Mac, first run `sudo ifconfig lo0 alias 127.0.0.2`. The tests use that address as "another computer", and macOS doesn't have it until you add it.
 
 The tests leave their pictures in `demo/.playwitness/test run/`. To try your changes in another project, install the plugin from your folder: `/plugin marketplace add <path to this folder>`.
 

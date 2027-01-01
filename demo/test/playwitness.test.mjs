@@ -76,6 +76,12 @@ before(async () => {
   const remote = createServer((request, response) => {
     remoteHits.push(`${request.method} ${request.url}`);
     if (request.url === "/bounce") response.writeHead(302, { location: `${URL_LOCAL}/home` });
+    // A login for many apps, which sends the user back to the app.
+    if (request.url === "/sso" && request.method === "GET") {
+      response.setHeader("content-type", "text/html");
+      return response.end(`<form method="post"><button>Log in</button></form>`);
+    }
+    if (request.url === "/sso") response.writeHead(303, { location: `${URL_LOCAL}/login` });
     response.end("remote");
   });
   remote.on("upgrade", (request, socket) => {
@@ -244,19 +250,32 @@ describe("playwitness", { concurrency: 3 }, () => {
     assert.deepEqual(readdirSync(join(OUT, "leaves")), []);
   });
 
-  test("nothing that the app does can change data on another computer", async () => {
-    const act = (name, script, ...options) => {
-      const code = `${SETUP}export default async ({ page, screenshot }) => {
-        await page.evaluate(() => { ${script} });
-        await screenshot("after");
-      };`;
-      return capture(name, code, name, ...options);
-    };
+  const act = (name, script) => {
+    const code = `${SETUP}export default async ({ page, screenshot }) => {
+      await page.evaluate(() => { ${script} });
+      await screenshot("after");
+    };`;
+    return capture(name, code, name);
+  };
+  const assertNeverArrived = (...paths) => {
+    const arrived = remoteHits.filter((hit) => paths.some((path) => hit.endsWith(path)));
+    assert.deepEqual(arrived, []);
+  };
+
+  test("stops before a page on another computer is asked for", async () => {
     const stopped = /The page tried to go to http:\/\/127\.0\.0\.2:4275/;
     await assertRefused(act("opens-page", `location.href = "http://${REMOTE}/link"`), stopped);
     await assertRefused(act("opens-tab", `open("http://${REMOTE}/tab")`), stopped);
     await assertRefused(act("bounces", `location.href = "http://${REMOTE}/bounce"`), stopped);
 
+    // An app that sends everyone to a login elsewhere is not followed there before its backend is checked.
+    const settings = `export const assertLocalBackend = () => "https://backend.invalid";`;
+    const [scenario, out] = makeProject({ "playwitness.config.mjs": settings });
+    await assertRefused(runScript(scenario, out, "--url", URL_REDIRECT), /saves to "backend\.invalid"/);
+    assertNeverArrived("/link", "/tab", "/bounce", "/login");
+  });
+
+  test("blocks what the app sends to another computer, and lets it read there", async () => {
     const writes = await act(
       "writes",
       `fetch("http://${REMOTE}/write", { method: "POST", mode: "no-cors" }).catch(() => {});
@@ -272,12 +291,66 @@ describe("playwitness", { concurrency: 3 }, () => {
     ]) {
       assert.ok(writes.output.includes(`another computer: ${blocked}`), writes.output);
     }
+    assertNeverArrived("/write", "/beacon", "/socket");
+    assert.ok(remoteHits.includes("GET /read"), remoteHits.join());
+  });
 
-    // An app that sends everyone to a login elsewhere is not followed there before its backend is checked.
-    const settings = `export const assertLocalBackend = () => "https://backend.invalid";`;
-    const [scenario, out] = makeProject({ "playwitness.config.mjs": settings });
-    await assertRefused(runScript(scenario, out, "--url", URL_REDIRECT), /saves to "backend\.invalid"/);
-    assert.deepEqual(remoteHits, ["GET /read"]);
+  test("a scenario's own route is no way around the block", async () => {
+    const route = (name, handler) =>
+      capture(
+        name,
+        `${SETUP}export default async ({ page, screenshot }) => {
+          const handler = ${handler};
+          await page.route("**/*", handler);
+          const send = (path) => page.evaluate((url) => fetch(url, { method: "POST", mode: "no-cors" }).catch(() => {}), path);
+          await send("http://${REMOTE}/routed");
+          await page.unroute("**/*", handler);
+          await page.reload();
+          await screenshot("after");
+        };`,
+        name,
+      );
+    const continued = await route("route-continue", "(route) => route.continue()");
+    assert.equal(continued.status, 0, continued.output);
+    assert.match(continued.output, /another computer: POST http:\/\/127\.0\.0\.2:4275\/routed/);
+    const fetched = route("route-fetch", "async (route) => route.fulfill({ response: await route.fetch() })");
+    await assertRefused(fetched, /`route\.fetch` may not send a POST to http:\/\/127\.0\.0\.2:4275/);
+    assertNeverArrived("/routed");
+  });
+
+  test("the sign-in may use another site, and send a form there", async () => {
+    mkdirSync(join(OUT, "sso"));
+    writeFileSync(
+      join(OUT, "sso/playwitness.config.mjs"),
+      `export const assertLocalBackend = (origin) => origin;
+      export async function signIn(page) {
+        await page.goto("http://${REMOTE}/sso");
+        await page.getByRole("button", { name: "Log in" }).click();
+        await page.waitForURL("**/login");
+      }`,
+    );
+    const sso = await capture("sso/scenario", SIMPLE, "sso/shots");
+    assert.equal(sso.status, 0, sso.output);
+    assert.ok(remoteHits.includes("POST /sso"), remoteHits.join());
+  });
+
+  test("a comma or `host=` in a local address doesn't make it remote", async () => {
+    const scenario = `export default async ({ page, screenshot }) => {
+      await page.goto("/home?tags=a,b&host=web-1");
+      await page.evaluate(() => fetch("/login?ids=1,2", { method: "POST" }));
+      await screenshot("list");
+    };`;
+    const { status, output } = await capture("comma", scenario, "comma");
+    assert.equal(status, 0, output);
+    assert.doesNotMatch(output, /Blocked/);
+  });
+
+  test("says where in the scenario a mistake is", async () => {
+    await assertRefused(
+      capture("typo", `\n\nexport default ({ page }) => page.getByRol("x");`, "typo"),
+      /typo\.mjs:3:/,
+    );
+    await assertRefused(capture("syntax", "export default (;", "syntax"), /node --check ".*syntax\.mjs"/);
   });
 
   test("refuses a remote backend, also without a sign-in", async () => {

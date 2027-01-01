@@ -2,12 +2,11 @@
 // Takes screenshots of the local app or Storybook, or records a short, low-fps video with a visible mouse
 // pointer and captions, to attach to an issue or a PR. How to choose, write a scenario and attach: ../SKILL.md
 import { mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { basename, dirname, extname, join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { basename, extname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { guardRemote } from "./remote-guard.mjs";
 import { assertRehearsed, forgetRehearsal, hashSteps, markRehearsed } from "./rehearsed.mjs";
-import { assertLocalBackend, isLocal, loadPlaywright, loadSettings } from "./settings.mjs";
+import { assertLocalBackend, isLocal, load, loadPlaywright, loadSettings } from "./settings.mjs";
 
 const USAGE = `Usage: node playwitness.mjs <scenario.mjs> <out> [options]
   <out>            a folder for the screenshots, or a .webm file for a video
@@ -127,6 +126,34 @@ async function takeScreenshots(page, play, folder, { label, expect }) {
   for (const file of files) console.log(`Screenshot: ${file}`);
 }
 
+/**
+ * Returns a function that tells where the mouse pointer is drawn. It is drawn from the first step on, not where `setup`
+ * left it, and stays there when a page loads.
+ */
+async function trackPointer(page) {
+  let pointer;
+  await page.exposeFunction("playwitnessPointer", (x, y) => {
+    pointer = { x, y };
+  });
+  const reportPointer = () => {
+    const report = ({ clientX, clientY }) => {
+      let [x, y] = [clientX, clientY];
+      // Inside a frame, these count from the frame's corner.
+      for (let view = window; view !== window.top; view = view.parent) {
+        if (!view.frameElement) return; // from another origin
+        const { left, top } = view.frameElement.getBoundingClientRect();
+        x += left + view.frameElement.clientLeft;
+        y += top + view.frameElement.clientTop;
+      }
+      window.playwitnessPointer(x, y);
+    };
+    window.addEventListener("mousemove", report, { capture: true, passive: true });
+  };
+  await page.addInitScript(reportPointer);
+  await page.evaluate(reportPointer);
+  return () => pointer;
+}
+
 /** Plays the scenario with pointer and captions. A rehearsal is the same, at the same speed, but saves no video. */
 async function recordVideo(page, play, { out, stillsDir, label, size, fps, rehearse, margins, expect }) {
   let lastFrame;
@@ -155,29 +182,9 @@ async function recordVideo(page, play, { out, stillsDir, label, size, fps, rehea
     },
   });
   const labelHtml = label ? `<span style="${LABEL_STYLE}">${escapeHtml(label)}</span>` : "";
-  const shownCaptions = [];
+  let shownCaption;
   let hiddenCount = 0;
-  // The pointer is drawn from the first step on, not where `setup` left it, and stays there when a page loads.
-  let pointer;
-  await page.exposeFunction("playwitnessPointer", (x, y) => {
-    pointer = { x, y };
-  });
-  const reportPointer = () => {
-    const report = ({ clientX, clientY }) => {
-      let [x, y] = [clientX, clientY];
-      // Inside a frame, these count from the frame's corner.
-      for (let view = window; view !== window.top; view = view.parent) {
-        if (!view.frameElement) return; // from another origin
-        const { left, top } = view.frameElement.getBoundingClientRect();
-        x += left + view.frameElement.clientLeft;
-        y += top + view.frameElement.clientTop;
-      }
-      window.playwitnessPointer(x, y);
-    };
-    window.addEventListener("mousemove", report, { capture: true, passive: true });
-  };
-  await page.addInitScript(reportPointer);
-  await page.evaluate(reportPointer);
+  const findPointer = await trackPointer(page);
   /**
    * Shows `text` until the next caption, and waits long enough for it to be read. `about` is the element it is about:
    * the caption stays clear of it, and it must be visible. Or "top", to only place the caption there.
@@ -192,14 +199,13 @@ async function recordVideo(page, play, { out, stillsDir, label, size, fps, rehea
     }
     const margin = margins[position];
     if (margin === undefined) throw new Error(`caption position is "bottom" or "top", not "${position}"`);
-    await shownCaptions.pop()?.dispose();
-    const overlay = await page.screencast.showOverlay(
+    await shownCaption?.dispose();
+    shownCaption = await page.screencast.showOverlay(
       `<div style="${CAPTION_STYLE} ${position}: ${margin}px;">${labelHtml}<span>${escapeHtml(text)}</span></div>`,
     );
-    shownCaptions.push(overlay);
     await page.waitForTimeout(1000 + text.length * 40);
     await saveStill("caption");
-    const hidden = typeof about !== "string" && (await findHidden(page, about, pointer, margins));
+    const hidden = typeof about !== "string" && (await findHidden(page, about, findPointer(), margins));
     if (!hidden) return;
     // Goes on, so that one rehearsal finds them all.
     hiddenCount += 1;
@@ -277,7 +283,7 @@ async function run(options) {
   if (!storybook) await assertLocalBackend(project, origin);
   const { chromium, expect, selectors } = loadPlaywright(project.file);
 
-  const { default: play, setup } = await import(pathToFileURL(scenario).href);
+  const { default: play, setup } = await load(scenario);
   if (typeof play !== "function") throw new Error(`${scenario} must export a default function`);
 
   mkdirSync(imagesDir, { recursive: true });
@@ -296,7 +302,7 @@ async function run(options) {
     });
     // Off camera, so the video opens on the screen that matters.
     if (login) await settings.signIn?.(page, options.user ?? settings.user);
-    await blockRemote();
+    blockRemote();
     await setup?.({ page });
     const margins = { ...DEFAULT_CAPTION_MARGINS, ...settings.captionMargins };
     if (isVideo)
@@ -316,10 +322,12 @@ async function run(options) {
 }
 
 try {
-  const options = readArguments();
-  mkdirSync(dirname(options.out), { recursive: true });
-  await run(options);
+  await run(readArguments());
 } catch (error) {
   console.error(`${basename(import.meta.filename)}: ${error.message}`);
+  // The line of the scenario or the settings where it went wrong. This script's own errors say enough by themselves.
+  const ownFolder = new URL(".", import.meta.url).href;
+  const place = error.stack?.split("\n").find((line) => /file:.+:\d+:\d+/.test(line) && !line.includes(ownFolder));
+  if (place) console.error(place);
   process.exitCode = 1;
 }

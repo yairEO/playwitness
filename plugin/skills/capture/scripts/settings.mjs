@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 const SETTINGS_FILE = "playwitness.config.mjs";
 // `page.screencast` has `fps` and `style` since this version.
 const MIN_PLAYWRIGHT = [1, 64];
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+export const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 // Several addresses in one text, or a host after the "?" of a database address: `URL` would only see the first host.
 const HIDES_A_HOST = /[\s,]|[?&]host(addr)?=/i;
@@ -15,6 +15,13 @@ const HIDES_A_HOST = /[\s,]|[?&]host(addr)?=/i;
 const hostOf = (address) =>
   typeof address === "string" && !HIDES_A_HOST.test(address) && URL.canParse(address) ? new URL(address).hostname : "";
 export const isLocal = (address) => LOCAL_HOSTS.has(hostOf(address));
+
+/** Imports a file of the project. Node's own error for a syntax error names neither the file nor the line. */
+export const load = (file) =>
+  import(pathToFileURL(file).href).catch((error) => {
+    if (!(error instanceof SyntaxError)) throw error;
+    throw new Error(`${error.message}, in ${file} or a file that it imports. To find the line: node --check "${file}"`);
+  });
 
 /** The settings that are closest above the scenario, so that it doesn't matter where the command runs. */
 export async function loadSettings(scenario) {
@@ -26,7 +33,7 @@ export async function loadSettings(scenario) {
     folder = dirname(folder);
   }
   const file = join(folder, SETTINGS_FILE);
-  return { file, settings: await import(pathToFileURL(file).href) };
+  return { file, settings: await load(file) };
 }
 
 /** Throws unless the project's own check says that everything the app at `origin` saves to is on this computer. */
