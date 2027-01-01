@@ -99,8 +99,6 @@ It uses the Playwright that your project already has. There is no service to sig
 
 ## Install
 
-This repo is private, so `git` on your computer must be able to read it.
-
 ### Claude Code
 
 ```
