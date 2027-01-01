@@ -14,7 +14,7 @@ https://github.com/user-attachments/assets/98b63ed4-ff5c-490e-9fc6-9118690fa359
 
 Nobody edited these. `playwitness` made them from [the example script in its own skill](plugin/skills/capture/SKILL.md#1-write-the-scenario).
 
-**[Install it](#install)** · [See what it can't do](#what-it-cant-do) · [How it protects your data](#how-it-protects-your-data)
+**[Install it](#install)** · [See it in a real project](#see-it-in-a-real-project) · [See what it can't do](#what-it-cant-do) · [How it protects your data](#how-it-protects-your-data)
 
 ## You also get the exact steps
 
@@ -58,6 +58,18 @@ An agent can't watch a video, but it can run this script. It sees the bug for it
 > Run the scenario from issue 12.
 
 It needs the plugin, the project's settings file, and similar data in the local app.
+
+## See it in a real project
+
+[react-css-highlight](https://github.com/yairEO/react-css-highlight) is a React library that highlights words in a text. It had a real bug: close a panel, open it again, and the highlight is gone.
+
+| Before | After |
+|---|---|
+| ![A panel with a text, after it was closed and opened again. No word is highlighted. Caption: "Before: Expected: "important" is highlighted. Now: it is not"](docs/real-before.jpg) | ![The same panel after the same steps. The word "important" is highlighted three times. Caption: "After: "important" is highlighted again"](docs/real-after.jpg) |
+
+1. [The issue](https://github.com/yairEO/react-css-highlight/issues/16) describes the bug in words and code.
+2. [The agent's comment](https://github.com/yairEO/react-css-highlight/issues/16#issuecomment-8287814957) shows it in a video, with the steps and the script.
+3. [The pull request](https://github.com/yairEO/react-css-highlight/pull/29) fixes it. Its Before and After videos are made with that same script. It is merged.
 
 ## What changes for your team
 
@@ -143,6 +155,7 @@ Just ask:
 To start it by hand in Claude Code, type `/playwitness:capture`.
 
 It can capture the whole window, one element, or one component from [Storybook](https://storybook.js.org). It can sign in as any of your test users, which helps with bugs about permissions.
+
 ### Change the size or the FPS
 
 The window is 1440x900, and a video has 15 frames per second (FPS). For one capture, just say so: "record it at 25 fps". To change it for the whole project, add one or both lines to `playwitness.config.mjs`:
@@ -212,7 +225,7 @@ With `--storybook`, it doesn't check the backend, since Storybook has none. Ever
 | Systems | Windows, Linux | macOS |
 | Packages | npm, Yarn, pnpm | |
 | Apps | a demo app with a simple login, a UI library without a backend ([Tagify](https://github.com/yairEO/tagify)), and a Storybook ([react-css-highlight](https://github.com/yairEO/react-css-highlight)) | an SSO login |
-| Uploads | a video in an issue | a PR |
+| Uploads | videos in an issue, a comment and a PR | screenshots |
 
 ## Work on the plugin
 
