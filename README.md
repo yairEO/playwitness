@@ -71,7 +71,6 @@ It also stops when the page goes to another site after the sign-in. No option tu
 |---|---|
 | `plugin/` | The plugin. Only this folder is installed. |
 | `demo/` | A tiny shop with a login and one bug, and the tests that run the plugin on it |
-| `docs/` | The video above |
 
 ```bash
 cd demo
