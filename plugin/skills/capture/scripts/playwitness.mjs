@@ -82,6 +82,18 @@ function readArguments() {
   };
 }
 
+// Node writes a place as a `file:` address, and Playwright, once it is loaded, as a path.
+const OWN_FOLDERS = [import.meta.dirname, new URL(".", import.meta.url).href];
+const NOT_IN_PROJECT = /node_modules|node:|<anonymous>|https?:/;
+/** Also prints the line of the scenario or the settings where it went wrong. This script's own errors have none. */
+function reportError(title, error) {
+  console.error(`${title}: ${error?.message ?? error}`);
+  const places = error?.stack?.split("\n").filter((line) => /^\s+at .+:\d+:\d+\)?$/.test(line)) ?? [];
+  const place = places.find((line) => !NOT_IN_PROJECT.test(line) && !OWN_FOLDERS.some((own) => line.includes(own)));
+  if (place) console.error(place);
+  process.exitCode = 1;
+}
+
 /** An option is for one capture, a setting for the whole project. */
 function chooseFormat(options, { file, settings }) {
   const size = options.size ?? settings.size ?? "1440x900";
@@ -255,7 +267,8 @@ async function run(options) {
   const { size, fps } = chooseFormat(options, project);
   const url = options.url ?? settings.url;
   if (!url) throw new Error(`${project.file} has no \`url\`: add it, or pass --url`);
-  if (!isLocal(url)) throw new Error(`Only an app on this computer can be recorded, not ${url}`);
+  if (!isLocal(url))
+    throw new Error(`Only an app on this computer can be recorded, at localhost or 127.0.0.1, not ${url}`);
   const { origin } = new URL(url);
   if (options.user && !settings.signIn) throw new Error(`--user needs \`signIn\` in ${project.file}`);
   if (isVideo && !rehearse) assertRehearsed(scenario, out);
@@ -271,10 +284,7 @@ async function run(options) {
     rmSync(imagesDir, { recursive: true, force: true });
   }
   // A check without `await` can fail at any moment, also after the last step.
-  process.on("unhandledRejection", (error) => {
-    console.error(`A step without \`await\` failed: ${error?.message ?? error}`);
-    process.exitCode = 1;
-  });
+  process.on("unhandledRejection", (error) => reportError("A step without `await` failed", error));
   process.on("exit", (code) => {
     if (!code || !isVideo) return;
     // A video of steps that went wrong is of no use, and could be attached by mistake.
@@ -331,10 +341,5 @@ async function run(options) {
 try {
   await run(readArguments());
 } catch (error) {
-  console.error(`${basename(import.meta.filename)}: ${error.message}`);
-  // The line of the scenario or the settings where it went wrong. This script's own errors say enough by themselves.
-  const ownFolder = new URL(".", import.meta.url).href;
-  const place = error.stack?.split("\n").find((line) => /file:.+:\d+:\d+/.test(line) && !line.includes(ownFolder));
-  if (place) console.error(place);
-  process.exitCode = 1;
+  reportError(basename(import.meta.filename), error);
 }

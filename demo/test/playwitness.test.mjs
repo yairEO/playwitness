@@ -191,7 +191,10 @@ describe("playwitness", { concurrency: Math.min(5, availableParallelism()) }, ()
       expect(page.getByText("Saved")).toBeVisible();
       await caption("Saved");
     };`;
-    await assertRefused(capture("no-await", scenario, "no-await.webm", "--rehearse"), /A step without `await` failed/);
+    await assertRefused(
+      capture("no-await", scenario, "no-await.webm", "--rehearse"),
+      /A step without `await` failed[^]+no-await\.mjs:3:/,
+    );
     await assertRefused(capture("no-await", scenario, "no-await.webm"), /have not passed a rehearsal/);
   });
 
@@ -349,6 +352,15 @@ describe("playwitness", { concurrency: Math.min(5, availableParallelism()) }, ()
       capture("typo", `\n\nexport default ({ page }) => page.getByRol("x");`, "typo"),
       /typo\.mjs:3:/,
     );
+    // Playwright writes the place of these in another way.
+    const check = `${SETUP}export default async ({ page, expect }) => {
+      await expect(page.getByRole("heading")).toHaveText("Other", { timeout: 200 });
+    };`;
+    await assertRefused(capture("check", check, "check"), /check\.mjs:3:/);
+    const inPage = `${SETUP}export default async ({ page }) => {
+      await page.evaluate(() => missing.value);
+    };`;
+    await assertRefused(capture("in-page", inPage, "in-page"), /in-page\.mjs:3:/);
     await assertRefused(capture("syntax", "export default (;", "syntax"), /node --check ".*syntax\.mjs"/);
   });
 

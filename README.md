@@ -19,7 +19,7 @@ The plugin made this video itself, from [the example in its skill](plugin/skills
 
 - `@playwright/test` 1.64 or newer in your project
 - Node 22.4 or newer, or a Node 20 from 20.17 on
-- an app that runs on your computer, **with its backend and database on your computer too**
+- an app that runs on your computer, **with its backend and database on your computer too**, or a UI library without a backend
 - the [GitHub CLI](https://cli.github.com) `gh`, 2.99 or newer, signed in
 
 ## Install
@@ -127,8 +127,8 @@ With `--storybook`, it doesn't check the backend, since Storybook has none. Ever
 |---|---|---|
 | Agents | Claude Code, Antigravity | Codex, Cursor, GitHub Copilot, OpenCode |
 | Systems | Windows, Linux | macOS |
-| Packages | npm, Yarn | pnpm |
-| Apps | a demo app with a simple login | an SSO login, a real Storybook |
+| Packages | npm, Yarn, pnpm | |
+| Apps | a demo app with a simple login, and a UI library without a backend ([Tagify](https://github.com/yairEO/tagify)) | an SSO login, a real Storybook |
 | Uploads | a video in an issue | a PR |
 
 ## Work on the plugin

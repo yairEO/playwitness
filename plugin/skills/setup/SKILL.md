@@ -17,7 +17,7 @@ Stop and tell the user if one of the first three is missing:
 |---|---|
 | `@playwright/test` 1.64 or newer | The recorder uses the project's own copy. Ask before you install or upgrade it: the project's tests use it too. |
 | Node 22.4 or newer, or a Node 20 from 20.17 on | The scripts need it |
-| The app runs on this computer, **with a local backend and a local database** | Scenarios click and save. A shared, staging or production environment is never recorded. |
+| The app runs on this computer, **with a local backend and a local database** | Scenarios click and save. A shared, staging or production environment is never recorded. No backend at all, as in a library, is fine too. |
 | The code is on GitHub, and `gh` is 2.99 or newer | `gh` uploads the files. Without it, or with an older one, captures still work and the user drags the files in by hand: say so, and go on. |
 
 ## 2. Look these up, then ask the rest
@@ -86,6 +86,11 @@ What the browser itself sends to another computer needs no check here: the scrip
 
 Always return what you looked up, never a fixed address: a fixed one is still "local" on the day someone points the app at staging.
 
+### A library, without an app or a backend
+
+- **What to open:** its Storybook, or the demo page that its dev server shows, if that uses the source and not an old build. Neither there, for example because the tests serve the files themselves: write a small static server that listens on `localhost`, and keep it with the test helpers, in git. The `setup` of each scenario then opens an empty page and builds the example on it. Write in the notes how.
+- **`assertLocalBackend`** returns `origin`, with a comment that says why: there is no backend to look up. That is the one case for it. Skip the row about it in step 5, and tell the user.
+
 ### `signIn`
 
 Do what the Playwright tests do, and end with a wait for something that only a signed-in user sees.
@@ -109,7 +114,7 @@ The window is 1440x900, and a video has 15 fps. Only when the user wants other d
 ## 4. The rest
 
 1. Add `.playwitness/` to `.gitignore`.
-2. Run `npx playwright install chromium` in that folder if the browser is missing.
+2. Run `npx playwright install chromium` in that folder if the browser is missing. With pnpm: `pnpm exec` in place of `npx`.
 3. A Yarn project without `node_modules` needs `yarn` in place of `npx` there, and `yarn node` in place of `node` in every command below. Write that in the notes.
 
 ## 5. Test it
