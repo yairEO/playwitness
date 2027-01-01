@@ -12,7 +12,7 @@ Review a change with `CODING_STANDARDS.md`.
 
 - **Nothing can record an app on another computer**, and no option allows it. Scenarios click and save, so this protects real data.
 - **No video without a rehearsal.** Before that rule, agents recorded the same video again and again because of a wrong step. The rehearsal mark covers the scenario file only.
-- **1440x900 at 15 fps, about 20 seconds, never sped up.** That stays readable in a PR, and the files are small.
+- **1440x900 at 15 fps, about 20 seconds, never sped up.** That stays readable in a PR, and the files are small. These are the defaults: a project can set its own `size` and `fps`.
 - **A screenshot when in doubt**, and videos of at most two bugs in one issue or PR. A video costs the reviewer more time.
 - **The steps and the whole script go under each capture**, so the next person or agent can play them again.
 - **Small on purpose:** no npm package, no dependencies in `plugin/`, no Git hosts other than GitHub, and no `version` in `plugin.json`, so that each push is an update.

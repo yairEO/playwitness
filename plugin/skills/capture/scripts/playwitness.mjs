@@ -11,13 +11,13 @@ import { assertLocalBackend, isLocal, load, loadPlaywright, loadSettings } from 
 const USAGE = `Usage: node playwitness.mjs <scenario.mjs> <out> [options]
   <out>            a folder for the screenshots, or a .webm file for a video
   --url <origin>   default: "url" in the project's playwitness.config.mjs
-  --size <WxH>     default 1440x900
+  --size <WxH>     default: "size" in playwitness.config.mjs, or 1440x900
   --user <name>    who signs in, default: "user" in playwitness.config.mjs
   --rehearse       video only, and needed before it: plays the steps and saves the stills, without a video
   --no-login       don't sign in: for the signed-out pages
   --storybook      --url is Storybook: no sign-in, and no check of the backend, since it has none
   --label <text>   passed to the scenario, e.g. "Before" or "After". A video shows it before every caption
-  --fps <n>        video only: default 15`;
+  --fps <n>        video only, default: "fps" in playwitness.config.mjs, or 15`;
 
 // GitHub's limit for a video is 100 MB on a paid plan; one this long would not be watched anyway.
 const LARGE_FILE_MB = 10;
@@ -50,8 +50,8 @@ function readArguments() {
     options: {
       label: { type: "string" },
       url: { type: "string" },
-      size: { type: "string", default: "1440x900" },
-      fps: { type: "string", default: "15" },
+      size: { type: "string" },
+      fps: { type: "string" },
       login: { type: "boolean", default: true },
       storybook: { type: "boolean", default: false },
       rehearse: { type: "boolean", default: false },
@@ -59,14 +59,10 @@ function readArguments() {
     },
   });
   const [scenario, out] = positionals;
-  const [width, height] = values.size.split("x").map(Number);
-  const fps = Number(values.fps);
   if (positionals.length === 2 && !["", ".webm"].includes(extname(out))) {
     throw new Error(`<out> is a folder without a dot in its name, or a .webm file, not ${basename(out)}`);
   }
-  if (positionals.length !== 2 || !width || !height || !(fps > 0)) {
-    throw new Error(USAGE);
-  }
+  if (positionals.length !== 2) throw new Error(USAGE);
   if (values.rehearse && extname(out) !== ".webm") throw new Error("--rehearse is for a video: end <out> with .webm");
   // Without this, the app itself would be captured at the default address, and its backend not checked.
   if (values.storybook && !values.url) throw new Error("--storybook needs the --url of Storybook");
@@ -77,13 +73,23 @@ function readArguments() {
     isVideo: extname(out) === ".webm",
     label: values.label,
     url: values.url,
-    size: { width, height },
-    fps,
+    size: values.size,
+    fps: values.fps,
     login: values.login && !values.storybook,
     storybook: values.storybook,
     rehearse: values.rehearse,
     user: values.user,
   };
+}
+
+/** An option is for one capture, a setting for the whole project. */
+function chooseFormat(options, { file, settings }) {
+  const size = options.size ?? settings.size ?? "1440x900";
+  const fps = options.fps ?? settings.fps ?? 15;
+  const [, width, height] = /^([1-9]\d*)x([1-9]\d*)$/.exec(size) ?? [];
+  if (!width) throw new Error(`The size must be like "1440x900", not "${size}". See --size, or \`size\` in ${file}`);
+  if (!(Number(fps) > 0)) throw new Error(`The fps must be like 15, not "${fps}". See --fps, or \`fps\` in ${file}`);
+  return { size: { width: Number(width), height: Number(height) }, fps: Number(fps) };
 }
 
 /** What keeps a viewer from seeing `locator`, which a caption is about. `pointer` is where the mouse pointer is drawn. */
@@ -243,9 +249,10 @@ async function recordVideo(page, play, { out, stillsDir, label, size, fps, rehea
 }
 
 async function run(options) {
-  const { scenario, out, isVideo, label, size, fps, login, storybook, rehearse } = options;
+  const { scenario, out, isVideo, label, login, storybook, rehearse } = options;
   const project = await loadSettings(scenario);
   const { settings } = project;
+  const { size, fps } = chooseFormat(options, project);
   const url = options.url ?? settings.url;
   if (!url) throw new Error(`${project.file} has no \`url\`: add it, or pass --url`);
   if (!isLocal(url)) throw new Error(`Only an app on this computer can be recorded, not ${url}`);

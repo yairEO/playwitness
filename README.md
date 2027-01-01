@@ -70,6 +70,17 @@ Just ask:
 
 The agent also picks it by itself when it writes about something that users see. To start it by hand in Claude Code, type `/playwitness:capture`.
 
+### Change the size or the FPS
+
+The window is 1440x900, and a video has 15 frames per second (FPS). For one capture, just say so: "record it at 25 fps". To change it for the whole project, add one or both lines to `playwitness.config.mjs`:
+
+```js
+export const size = "1920x1200"; // screenshots and videos
+export const fps = 25; // videos only
+```
+
+A larger window makes text look smaller in a PR. More FPS makes larger files.
+
 ## What it can and can't do
 
 **It can**

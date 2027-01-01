@@ -90,7 +90,7 @@ Always return what you looked up, never a fixed address: a fixed one is still "l
 
 Do what the Playwright tests do, and end with a wait for something that only a signed-in user sees.
 
-- Only write down a password that is already in the repository for local tests. Any other comes from an environment variable, such as `process.env.TESTS_PASS`.
+- Only write down a password that is already in the repository for local tests. Any other comes from an environment variable, such as `process.env.TESTS_PASS`. If the project keeps it in a `.env` file, load that first: `process.loadEnvFile(join(import.meta.dirname, ".env"))`.
 - **SSO or a one-time code:** use the way the tests get around it. That can be a login for development, or a session they saved: `await page.context().setStorageState(join(import.meta.dirname, "<file>"))`, then open the app and check that it is signed in. What a session keeps in `localStorage` only works on the port it was saved on. A session file is a secret: keep it out of git.
 - No sign-in in this app: leave out `signIn` and `user`.
 
@@ -101,6 +101,10 @@ Hide devtools buttons, chat bubbles and product tours, the way the tests do. It 
 ### Captions
 
 They are centered, at the bottom or the top of the window. Is the app's top bar higher than 56 pixels? Then add `export const captionMargins = { top: <its height plus 8> };`.
+
+### Size and fps
+
+The window is 1440x900, and a video has 15 fps. Only when the user wants other defaults, add `export const size = "1920x1200";` or `export const fps = 25;`. A larger window makes the text smaller in a PR.
 
 ## 4. The rest
 

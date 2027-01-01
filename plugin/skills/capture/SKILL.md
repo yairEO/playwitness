@@ -123,7 +123,7 @@ A new worktree has only what is in git: install the packages, and copy the env f
 
 If the app of an old, merged fix no longer starts, for example because the packages or the database have moved on, undo only the fix on today's code instead. In that worktree: `git checkout --detach origin/main`, then `git diff <fix commit>^ <fix commit> -- <the source folders in the notes> | git apply -R --3way`. If that conflicts, attach only the After. When you are done, stop that app and run `git worktree remove --force <folder>`.
 
-The window is 1440x900, and a video has 15 fps, which stays readable inside a PR. Change it only for:
+The window is 1440x900, and a video has 15 fps, which stays readable inside a PR. A project can set its own `size` and `fps` in `playwitness.config.mjs`. Use other values for one capture only when the user asks, or for:
 
 - a wide table whose columns are cut off: `--size 1920x1200`;
 - a video of flicker or an animation: `--fps 25`, since a change shorter than a frame may not show.

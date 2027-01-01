@@ -415,6 +415,28 @@ describe("playwitness", { concurrency: Math.min(5, availableParallelism()) }, ()
     );
   });
 
+  test("the size comes from the option, then from the settings", async () => {
+    mkdirSync(join(OUT, "format"));
+    const settings = `export const assertLocalBackend = (origin) => origin; export const size = "1000x700";`;
+    writeFileSync(join(OUT, "format/playwitness.config.mjs"), settings);
+    const scenario = `export default async ({ page, screenshot }) => { await page.goto("/login"); await screenshot("login"); };`;
+    const findSize = async (out, ...options) => {
+      const { status, output } = await capture("format/scenario", scenario, out, ...options);
+      assert.equal(status, 0, output);
+      const png = readFileSync(join(OUT, out, "login.png"));
+      return [png.readUInt32BE(16), png.readUInt32BE(20)];
+    };
+    assert.deepEqual(await findSize("format/project"), [1000, 700]);
+    assert.deepEqual(await findSize("format/option", "--size", "800x600"), [800, 600]);
+  });
+
+  test("names the setting or option with a wrong size or fps", async () => {
+    const project = makeProject({ "playwitness.config.mjs": `export const size = "1920"; export const fps = 0;` });
+    await assertRefused(runScript(...project), /like "1440x900", not "1920"\. See --size, or `size` in .+config\.mjs/);
+    await assertRefused(runScript(...project, "--size", "800x600"), /like 15, not "0"\. See --fps, or `fps` in/);
+    await assertRefused(runScript(...project, "--size", "800x600", "--fps", "fast"), /like 15, not "fast"/);
+  });
+
   test("names the Playwright version it needs", async () => {
     const settings = "export const assertLocalBackend = (origin) => origin;";
     const project = { "playwitness.config.mjs": settings };
