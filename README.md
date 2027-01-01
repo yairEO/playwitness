@@ -16,6 +16,49 @@ Nobody edited these. `playwitness` made them from [the example script in its own
 
 **[Install it](#install)** · [See what it can't do](#what-it-cant-do) · [How it protects your data](#how-it-protects-your-data)
 
+## You also get the exact steps
+
+The agent writes the steps as a script, and `playwitness` plays that script to make the pictures or the video. So the script is exactly what happened in them. It goes right below them, in the issue or PR. This is the one of the video above:
+
+<details>
+<summary>Scenario (click to open)</summary>
+
+1. On `Products`, a user types `Two more, please` in `Comment`.
+2. They click `Sort by price`.
+3. Expected: the products are sorted, and the comment is still there.
+
+Script for the `playwitness` plugin. Options: `--label Before`
+
+```js
+// Not shown: open the page and wait for real data, not for the loading skeleton.
+export const setup = async ({ page }) => {
+  await page.goto("/home");
+  await page.getByRole("cell", { name: "Desk lamp" }).waitFor();
+};
+
+export default async ({ page, screenshot, caption, expect, label }) => {
+  const comment = page.getByLabel("Comment");
+  await caption("1. Write a comment", comment);
+  await comment.pressSequentially("Two more, please", { delay: 40 });
+  await expect(comment).toHaveValue("Two more, please"); // the step worked
+  const sort = page.getByRole("button", { name: "Sort by price" });
+  await caption("2. Sort by price. Expected: the comment stays", sort);
+  await sort.click();
+  await expect(page.getByRole("row").nth(1)).toContainText("Pencil");
+  if (label === "After") await expect(comment).toHaveValue("Two more, please"); // the bug itself: fails in Before
+  await caption(label === "After" ? "The comment is still there" : "The comment is gone", comment);
+  await screenshot("comment-after-sort");
+};
+```
+
+</details>
+
+An agent can't watch a video, but it can run this script. It sees the bug for itself, and makes the After with the same steps. Just ask:
+
+> Run the scenario from issue 12.
+
+It needs the plugin, the project's settings file, and similar data in the local app.
+
 ## What changes for your team
 
 | Without it | With it |

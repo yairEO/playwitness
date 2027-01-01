@@ -19,6 +19,6 @@ Review a change with `CODING_STANDARDS.md`.
 
 ## Easy to miss
 
-- The first `js` block in `plugin/skills/capture/SKILL.md` is run by the tests. Change it together with the demo app.
+- The first `js` block in `plugin/skills/capture/SKILL.md` is run by the tests. Change it together with the demo app and its copy in the README.
 - Agents other than Claude Code get only the two skill folders. What a skill needs must be inside `capture/` or `setup/`.
 - A test can't show that instructions are clear. After a change to a `SKILL.md`, let a fresh agent follow it in a throwaway project with its own Playwright, and ask what was unclear.
