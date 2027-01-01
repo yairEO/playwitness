@@ -8,6 +8,11 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # The one in the lockfile, and the oldest that the plugin supports.
+        playwright: [locked, 1.63.0]
     defaults:
       run:
         working-directory: demo
@@ -19,12 +24,14 @@ jobs:
           cache: npm
           cache-dependency-path: demo/package-lock.json
       - run: npm ci
+      - if: matrix.playwright != 'locked'
+        run: npm install --no-save @playwright/test@${{ matrix.playwright }}
       - run: npm run format:check
       - run: npx playwright install --with-deps chromium
       - run: npm test
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: captures
+          name: captures-${{ matrix.playwright }}
           path: demo/.playwitness
           include-hidden-files: true

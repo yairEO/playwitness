@@ -15,7 +15,7 @@ Stop and tell the user if one of the first three is missing:
 
 | Needed | Why |
 |---|---|
-| `@playwright/test` 1.64 or newer | The recorder uses the project's own copy. Ask before you install or upgrade it: the project's tests use it too. |
+| `@playwright/test` 1.63 or newer | The recorder uses the project's own copy. Ask before you install or upgrade it: the project's tests use it too. |
 | Node 22.4 or newer, or a Node 20 from 20.17 on | The scripts need it |
 | The app runs on this computer, **with a local backend and a local database** | Scenarios click and save. A shared, staging or production environment is never recorded. No backend at all, as in a library, is fine too. |
 | The code is on GitHub, and `gh` is 2.99 or newer | `gh` uploads the files. Without it, or with an older one, captures still work and the user drags the files in by hand: say so, and go on. |

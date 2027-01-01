@@ -454,9 +454,21 @@ describe("playwitness", { concurrency: Math.min(5, availableParallelism()) }, ()
     const project = { "playwitness.config.mjs": settings };
     await assertRefused(
       runScript(...makeProject(project)),
-      /needs @playwright\/test 1\.64 or newer, and it is not installed/,
+      /needs @playwright\/test 1\.63 or newer, and it is not installed/,
     );
-    const old = { ...project, "node_modules/@playwright/test/package.json": `{ "version": "1.63.2" }` };
-    await assertRefused(runScript(...makeProject(old)), /1\.64 or newer, and this project has 1\.63\.2/);
+    const old = { ...project, "node_modules/@playwright/test/package.json": `{ "version": "1.62.2" }` };
+    await assertRefused(runScript(...makeProject(old)), /1\.63 or newer, and this project has 1\.62\.2/);
+  });
+
+  test("says that a Playwright without `fps` ignores it", async () => {
+    // Only what the script needs to get as far as the message.
+    const [scenario, out, ...options] = makeProject({
+      "playwitness.config.mjs": "export const assertLocalBackend = (origin) => origin;",
+      "node_modules/@playwright/test/package.json": `{ "version": "1.63.0" }`,
+      "node_modules/@playwright/test/index.js": "exports.selectors = { setTestIdAttribute() {} };",
+    });
+    const run = (...more) => runScript(scenario, `${out}.webm`, ...options, "--rehearse", ...more);
+    await assertRefused(run("--fps", "10"), /`fps` has no effect/);
+    assert.doesNotMatch((await run()).output, /`fps` has no effect/);
   });
 });

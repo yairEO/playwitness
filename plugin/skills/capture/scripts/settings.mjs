@@ -5,8 +5,12 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const SETTINGS_FILE = "playwitness.config.mjs";
-// `page.screencast` has `fps` and `style` since this version.
-const MIN_PLAYWRIGHT = [1, 64];
+// The oldest version that the tests run on. Videos can't work before 1.59, which added `page.screencast`.
+const MIN_PLAYWRIGHT = "1.63";
+const isAtLeast = (version, minimum) => {
+  const [[major, minor], [minMajor, minMinor]] = [version, minimum].map((text) => text.split(".").map(Number));
+  return major > minMajor || (major === minMajor && minor >= minMinor);
+};
 export const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 // Several addresses in one text, or a host after the "?" of a database address: `URL` would only see the first host.
@@ -55,7 +59,7 @@ export async function assertLocalBackend({ file, settings }, origin) {
 
 export function loadPlaywright(settingsFile) {
   const require = createRequire(settingsFile);
-  const needed = `playwitness needs @playwright/test ${MIN_PLAYWRIGHT.join(".")} or newer`;
+  const needed = `playwitness needs @playwright/test ${MIN_PLAYWRIGHT} or newer`;
   let version;
   try {
     ({ version } = require("@playwright/test/package.json"));
@@ -64,9 +68,6 @@ export function loadPlaywright(settingsFile) {
       `${needed}, and it is not installed for ${settingsFile}. Keep that file next to the package.json that has it. Yarn without node_modules: run this with "yarn node"`,
     );
   }
-  const [major, minor] = version.split(".").map(Number);
-  if (major < MIN_PLAYWRIGHT[0] || (major === MIN_PLAYWRIGHT[0] && minor < MIN_PLAYWRIGHT[1])) {
-    throw new Error(`${needed}, and this project has ${version}`);
-  }
-  return require("@playwright/test");
+  if (!isAtLeast(version, MIN_PLAYWRIGHT)) throw new Error(`${needed}, and this project has ${version}`);
+  return { playwright: require("@playwright/test"), hasFps: isAtLeast(version, "1.64") };
 }

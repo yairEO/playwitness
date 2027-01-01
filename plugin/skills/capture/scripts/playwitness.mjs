@@ -194,6 +194,9 @@ async function recordVideo(page, play, { out, stillsDir, label, size, fps, rehea
   const startedAt = Date.now();
   await page.screencast.showActions({
     duration: 700,
+    // Playwright 1.63 has no `style`, and its titles are large: this leaves a dash in the corner.
+    fontSize: 1,
+    position: "bottom-right",
     style: {
       point: "width: 28px; height: 28px; border-radius: 50%; background: rgba(255, 60, 60, .55)",
       title: "display: none",
@@ -298,7 +301,11 @@ async function run(options) {
     throw new Error(`Nothing runs at ${origin}. Start the app from your checkout, or pass its --url`);
   });
   if (!storybook) await assertLocalBackend(project, origin);
-  const { chromium, expect, selectors } = loadPlaywright(project.file);
+  const { playwright, hasFps } = loadPlaywright(project.file);
+  const { chromium, expect, selectors } = playwright;
+  if (isVideo && !hasFps && (options.fps ?? settings.fps)) {
+    console.warn("`fps` has no effect: before Playwright 1.64, every video has 25 fps");
+  }
 
   const { default: play, setup } = await load(scenario);
   if (typeof play !== "function") throw new Error(`${scenario} must export a default function`);

@@ -17,7 +17,7 @@ The plugin made this video itself, from [the example in its skill](plugin/skills
 
 ## What you need
 
-- `@playwright/test` 1.64 or newer in your project
+- `@playwright/test` 1.63 or newer in your project
 - Node 22.4 or newer, or a Node 20 from 20.17 on
 - an app that runs on your computer, **with its backend and database on your computer too**, or a UI library without a backend
 - the [GitHub CLI](https://cli.github.com) `gh`, 2.99 or newer, signed in
@@ -79,7 +79,7 @@ export const size = "1920x1200"; // screenshots and videos
 export const fps = 25; // videos only
 ```
 
-A larger window makes text look smaller in a PR. More FPS makes larger files.
+A larger window makes text look smaller in a PR. More FPS makes larger files. With Playwright 1.63, every video has 25 FPS: changing it needs 1.64.
 
 ## What it can and can't do
 
