@@ -11,7 +11,7 @@ Then the agent uploads them into the issue or PR, with the steps and the script 
 
 A user writes a comment and sorts the products by price. The page loads again, and the comment is gone:
 
-[![The comment field is empty after sorting, with the caption “The comment is gone”](docs/demo.jpg)](docs/demo.webm)
+https://github.com/user-attachments/assets/98b63ed4-ff5c-490e-9fc6-9118690fa359
 
 The plugin made this video itself, from [the example in its skill](plugin/skills/capture/SKILL.md#1-write-the-scenario).
 
