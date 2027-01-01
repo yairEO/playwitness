@@ -7,9 +7,11 @@ description: "Shows a UI bug, a fix or a new UI in a GitHub issue or PR. Use it 
 
 Takes screenshots, or records a short video with a mouse pointer and captions, from a scenario you write. GitHub shows both inline.
 
-**Before anything else, read the project's `playwitness.config.mjs`**, at the root of the repository or in the app's folder. The notes at its top are about this project: locators that work, test users, and how to start the app and reset its data. Below, "the notes" means those. No such file: use the `playwitness:setup` skill first.
+**Before anything else, read the project's `playwitness.config.mjs`**, at the root of the repository or in the app's folder. The notes at its top are about this project: locators that work, test users, and how to start the app and reset its data. Below, "the notes" means those. No such file: use the `playwitness:setup` skill first (outside Claude Code it is called `setup`).
 
 `.playwitness/` is the git-ignored folder next to that file. Scenarios and captures go there. The paths below are relative to the folder that holds both.
+
+In the commands, `${CLAUDE_SKILL_DIR}` is the folder that holds this `SKILL.md`. Claude Code fills it in; if you see the name and not a path, put the path in yourself.
 
 ## Screenshot or video?
 
@@ -95,8 +97,8 @@ Get the steps right on the code that has the bug: the fix can hide a mistake. In
 **Running app.** On another port than `url` in the settings, add `--url http://localhost:<port>`.
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/scripts/playwitness.mjs" .playwitness/<branch>/scenario.mjs .playwitness/<branch>/before
-node "${CLAUDE_PLUGIN_ROOT}/scripts/playwitness.mjs" .playwitness/<branch>/scenario.mjs .playwitness/<branch>/before.webm --label Before --rehearse
+node "${CLAUDE_SKILL_DIR}/scripts/playwitness.mjs" .playwitness/<branch>/scenario.mjs .playwitness/<branch>/before
+node "${CLAUDE_SKILL_DIR}/scripts/playwitness.mjs" .playwitness/<branch>/scenario.mjs .playwitness/<branch>/before.webm --label Before --rehearse
 ```
 
 It refuses an app whose backend is not on this computer, and stops when the page goes to another site, since a scenario clicks and saves. That refusal protects real data: tell the user what it says, and leave `assertLocalBackend` as it is.

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 
 const DEMO = join(import.meta.dirname, "..");
-const SCRIPT = join(DEMO, "../plugin/scripts/playwitness.mjs");
+const SCRIPT = join(DEMO, "../plugin/skills/capture/scripts/playwitness.mjs");
 const OUT = join(DEMO, ".playwitness/test");
 const URL_LOCAL = "http://localhost:4273";
 const URL_REMOTE_BACKEND = "http://localhost:4274";

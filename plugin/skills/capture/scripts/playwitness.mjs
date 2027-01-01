@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Takes screenshots of the local app or Storybook, or records a short, low-fps video with a visible mouse
-// pointer and captions, to attach to an issue or a PR. How to choose, write a scenario and attach: ../skills/capture/SKILL.md
+// pointer and captions, to attach to an issue or a PR. How to choose, write a scenario and attach: ../SKILL.md
 import { mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";

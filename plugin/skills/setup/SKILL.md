@@ -7,6 +7,8 @@ description: "Prepares a project for playwitness: studies how its app starts, si
 
 The `playwitness:capture` skill takes screenshots and short videos of the project's local app. It is the same in every project. What differs goes in one file, `playwitness.config.mjs`. You write that file, then prove that it works.
 
+In the commands, `${CLAUDE_SKILL_DIR}` is the folder that holds this `SKILL.md`. Claude Code fills it in; if you see the name and not a path, put the path in yourself. Outside Claude Code, the other skill is called `capture`, so write that name there, also in step 6.
+
 ## 1. Check that it fits
 
 Stop and tell the user if one of the first three is missing:
@@ -14,7 +16,7 @@ Stop and tell the user if one of the first three is missing:
 | Needed | Why |
 |---|---|
 | `@playwright/test` 1.64 or newer | The recorder uses the project's own copy. Ask before you install or upgrade it: the project's tests use it too. |
-| Node 20.17 or newer, or 22.4 or newer | The scripts need it |
+| Node 22.4 or newer, or a Node 20 from 20.17 on | The scripts need it |
 | The app runs on this computer, **with a local backend and a local database** | Scenarios click and save. A shared, staging or production environment is never recorded. |
 | The code is on GitHub, and `gh` is 2.99 or newer | `gh` uploads the files. Without it, or with an older one, captures still work and the user drags the files in by hand: say so, and go on. |
 
@@ -108,7 +110,7 @@ They are centered, at the bottom or the top of the window. Is the app's top bar 
 Write one scenario for a page with data, in `.playwitness/setup/scenario.mjs` next to the settings file: one click, two captions, one `screenshot()`. The `playwitness:capture` skill says how. Run these in that folder, and look at every picture yourself.
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/scripts/playwitness.mjs" .playwitness/setup/scenario.mjs .playwitness/setup/shots
+node "${CLAUDE_SKILL_DIR}/../capture/scripts/playwitness.mjs" .playwitness/setup/scenario.mjs .playwitness/setup/shots
 ```
 
 | Do | Right when |
@@ -123,7 +125,7 @@ The setup is done when every row is right. Then ask the user for an issue or a P
 
 ## 6. Make sure it gets used
 
-An agent forgets a skill that nothing points to. Add this to the project's `CLAUDE.md` or `AGENTS.md`, and to its own commands for issues and PRs if it has them:
+An agent forgets a skill that nothing points to. Add this to the project's `CLAUDE.md` or `AGENTS.md` (neither there: make the one that your agent reads), and to its own commands for issues and PRs if it has them:
 
 > A UI bug in an issue, or a PR that changes what users see: show it with the `playwitness:capture` skill, which decides between screenshots, a video and nothing. For a bug, capture the Before while the bug is still there.
 

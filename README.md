@@ -1,6 +1,6 @@
 # playwitness
 
-A plugin for [Claude Code](https://code.claude.com/docs). It lets the agent **show** a UI bug or a fix in a GitHub issue or PR, and not only describe it.
+It lets your AI coding agent **show** a UI bug or a fix in a GitHub issue or PR, and not only describe it. It is a plugin for [Claude Code](https://code.claude.com/docs), and [other agents](#other-agents) can use its two skills too.
 
 The agent writes the steps as a small [Playwright](https://playwright.dev) script. `playwitness` plays them on the app that runs on your computer, and makes:
 
@@ -18,13 +18,15 @@ The plugin made this video itself, from [the example in its skill](plugin/skills
 ## What you need
 
 - `@playwright/test` 1.64 or newer in your project
-- Node 22.4 or newer (20.17 or newer also works)
+- Node 22.4 or newer, or a Node 20 from 20.17 on
 - an app that runs on your computer, **with its backend and database on your computer too**
 - the [GitHub CLI](https://cli.github.com) `gh`, 2.99 or newer, signed in
 
 ## Install
 
-In Claude Code:
+This repo is private, so `git` on your computer must be able to read it.
+
+### Claude Code
 
 ```
 /plugin marketplace add yairEO/playwitness
@@ -34,15 +36,27 @@ In Claude Code:
 /plugin install playwitness@playwitness
 ```
 
-This repo is private, so `git` on your computer must be able to read it.
+### Other agents
+
+For Codex, Cursor, GitHub Copilot, Antigravity, OpenCode and others that read `SKILL.md` files. Run this in your project:
+
+```bash
+npx skills add yairEO/playwitness
+```
+
+[`skills`](https://github.com/vercel-labs/skills) asks which agents you use, and puts the skills `capture` and `setup` where they look for them. For most agents that is `.agents/skills/`. Later, `npx skills update` gets the newest version.
+
+Without that tool, copy both folders in `plugin/skills/` to your agent's skills folder. Keep them next to each other: `setup` uses the script in `capture`.
+
+The full flow was tried in Claude Code and in Antigravity. The other agents were not tried yet.
 
 ## Set up a project
 
-Do this once in each project. Ask Claude Code:
+Do this once in each project. Ask your agent:
 
-```
-/playwitness:setup
-```
+> Set up playwitness in this project.
+
+In Claude Code you can also type `/playwitness:setup`.
 
 It studies the project, asks you what it can't find, and writes one file: `playwitness.config.mjs`. That file says where the app runs, how to sign in, and how to check that the backend is local. See [the one of the demo app](demo/playwitness.config.mjs). Then it takes a test screenshot and a test video. Commit the file, so it works for everyone in the project.
 
@@ -54,7 +68,7 @@ Just ask:
 
 > Fix issue 12. Add a before and after to the PR.
 
-The agent also picks it by itself when it writes about something that users see. To start it by hand, type `/playwitness:capture`.
+The agent also picks it by itself when it writes about something that users see. To start it by hand in Claude Code, type `/playwitness:capture`.
 
 ## It only touches your computer
 
@@ -69,7 +83,7 @@ It also stops when the page goes to another site after the sign-in. No option tu
 
 | Folder | What is in it |
 |---|---|
-| `plugin/` | The plugin. Only this folder is installed. |
+| `plugin/` | The plugin: the two skills, and the scripts in `skills/capture/scripts/`. Only this folder is installed. |
 | `demo/` | A tiny shop with a login and one bug, and the tests that run the plugin on it |
 
 ```bash
