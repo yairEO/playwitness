@@ -154,6 +154,18 @@ export const fps = 25; // videos only
 
 A larger window makes text look smaller in a PR. More FPS makes larger files.
 
+### Your own rules
+
+The plugin has its own rules, such as "take a screenshot when in doubt". To change them for your project, write yours in plain words in the comments at the top of `playwitness.config.mjs`:
+
+```js
+// House rules:
+// - Always record a video for menus and dialogs, also when a screenshot would do.
+// - Leave the script out of public issues. The steps are enough.
+```
+
+Your rules win, and what you ask for in a request wins over both. Three things stay as they are: it records only a local app with a local backend, it makes no video without a rehearsal, and the agent asks you before a script saves or deletes data. The first two are enforced by the code, the third is an instruction to the agent.
+
 ### Captions in another language
 
 Captions can be in any language, also from right to left. The agent uses the language of the issue or PR, or the one you ask for. To set it for the whole project, add a note and the two labels to `playwitness.config.mjs`:

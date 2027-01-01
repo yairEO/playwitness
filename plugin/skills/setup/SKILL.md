@@ -47,6 +47,7 @@ Put it **next to the `package.json` that has `@playwright/test`**. That is the r
 // Start the app: <the commands for frontend and backend, and how to pick free ports>
 // Reset the data: <the command, or "none: a scenario must not save">
 // Source folders, without tests: <for `git diff`, such as src ':!*.test.*'>
+// House rules: <only what the user wants different from the `capture` skill; none: leave this line out>
 
 export const url = "http://localhost:3000";
 export const user = "user";
