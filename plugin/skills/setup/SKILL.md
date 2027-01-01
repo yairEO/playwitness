@@ -110,6 +110,8 @@ Hide devtools buttons, chat bubbles and product tours, the way the tests do. It 
 
 They are centered, at the bottom or the top of the window. Is the app's top bar higher than 56 pixels? Then add `export const captionMargins = { top: <its height plus 8> };`.
 
+Agents write captions in the language of the issue or PR. Only when the user wants another one, add a line `// Language of the captions: <language>` to the notes, and translate the two labels that a video shows: `export const labels = { Before: "<word>", After: "<word>" };`. The `--label` option and the scenarios keep the English words.
+
 ### Size and fps
 
 The window is 1440x900, and a video has 15 fps (always 25 with Playwright 1.63). Only for a library of small components (see above), or when the user wants other defaults, add `export const size = "1920x1200";` or `export const fps = 25;`. A larger window makes the text smaller in a PR.

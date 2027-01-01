@@ -188,6 +188,29 @@ describe("playwitness", { concurrency: Math.min(5, availableParallelism()) }, ()
     await assertRefused(capture("video", `${scenario}\n`, "video.webm"), /have not passed a rehearsal/);
   });
 
+  test("a translated label leaves the one of the scenario as it is", async () => {
+    mkdirSync(join(OUT, "labels"));
+    const settings = `export const assertLocalBackend = (origin) => origin; export const labels = { After: "Después" };`;
+    writeFileSync(join(OUT, "labels/playwitness.config.mjs"), settings);
+    const scenario = `export const setup = ({ page }) => page.goto("/login");
+      export default async ({ caption, label }) => { await caption("Listo"); console.log("label is", label); };`;
+    const run = await capture("labels/scenario", scenario, "labels/v.webm", "--label", "After", "--rehearse");
+    assert.equal(run.status, 0, run.output);
+    assert.match(run.output, /label is After/);
+  });
+
+  test("a Chinese caption stays as long as an English one that says the same", async () => {
+    const scenario = `${SETUP}export default async ({ caption }) => {
+      const startedAt = Date.now();
+      await caption("排序后评论消失了预期评论应保留在这里不变");
+      console.log("took", Date.now() - startedAt);
+    };`;
+    const { status, output } = await capture("chinese", scenario, "chinese.webm", "--rehearse");
+    assert.equal(status, 0, output);
+    // 20 letters, each as long as three Latin ones, and a second more.
+    assert.ok(Number(output.match(/took (\d+)/)[1]) >= 3400, output);
+  });
+
   test("a check without `await` fails the rehearsal too", async () => {
     const scenario = `${SETUP}export default async ({ page, caption, expect }) => {
       expect(page.getByText("Saved")).toBeVisible();

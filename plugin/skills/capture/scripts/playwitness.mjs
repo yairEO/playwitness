@@ -41,6 +41,10 @@ const CAPTION_STYLE = `position: absolute; left: 50%; transform: translateX(-50%
   background: rgba(17, 24, 39, .92); color: white; font: 600 16px system-ui, sans-serif;`;
 const LABEL_STYLE = "padding: 2px 10px; border-radius: 6px; background: #c2410c; white-space: nowrap;";
 
+// One of these says about as much as three Latin letters.
+const DENSE_LETTERS = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
+const findReadingTime = (text) => 1000 + text.replace(DENSE_LETTERS, "...").length * 40;
+
 const escapeHtml = (text) => text.replace(/[&<>"]/g, (char) => `&#${char.charCodeAt(0)};`);
 
 function readArguments() {
@@ -174,7 +178,7 @@ async function trackPointer(page) {
 
 /** Plays the scenario with pointer and captions. A rehearsal is the same, at the same speed, but saves no video. */
 async function recordVideo(page, play, options) {
-  const { out, stillsDir, label, size, fps, rehearse, margins, expect, pointerStays } = options;
+  const { out, stillsDir, label, shownLabel, size, fps, rehearse, margins, expect, pointerStays } = options;
   let lastFrame;
   let stillCount = 0;
   const saveStill = async (name) => {
@@ -203,7 +207,8 @@ async function recordVideo(page, play, options) {
       title: "display: none",
     },
   });
-  const labelHtml = label ? `<span style="${LABEL_STYLE}">${escapeHtml(label)}</span>` : "";
+  // Its own `dir` keeps the label out of the choice of direction for the caption: an English label fits a Hebrew text.
+  const labelHtml = shownLabel ? `<span dir="auto" style="${LABEL_STYLE}">${escapeHtml(shownLabel)}</span>` : "";
   let shownCaption;
   let hiddenCount = 0;
   const findPointer = pointerStays ? await trackPointer(page) : () => undefined;
@@ -223,9 +228,9 @@ async function recordVideo(page, play, options) {
     if (margin === undefined) throw new Error(`caption position is "bottom" or "top", not "${position}"`);
     await shownCaption?.dispose();
     shownCaption = await page.screencast.showOverlay(
-      `<div style="${CAPTION_STYLE} ${position}: ${margin}px;">${labelHtml}<span>${escapeHtml(text)}</span></div>`,
+      `<div dir="auto" style="${CAPTION_STYLE} ${position}: ${margin}px;">${labelHtml}<span>${escapeHtml(text)}</span></div>`,
     );
-    await page.waitForTimeout(1000 + text.length * 40);
+    await page.waitForTimeout(findReadingTime(text));
     await saveStill("caption");
     const hidden = typeof about !== "string" && (await findHidden(page, about, findPointer(), margins));
     if (!hidden) return;
@@ -332,8 +337,10 @@ async function run(options) {
     const margins = { ...DEFAULT_CAPTION_MARGINS, ...settings.captionMargins };
     if (isVideo) {
       const pointerStays = hasNewRecorder;
-      const video = { out, stillsDir: imagesDir, label, size, fps, rehearse, margins, expect, pointerStays };
-      await recordVideo(page, play, video);
+      // Only what the video shows is translated: the scenario compares `label` with "After".
+      const shownLabel = settings.labels?.[label] ?? label;
+      const look = { shownLabel, size, fps, margins, pointerStays };
+      await recordVideo(page, play, { out, stillsDir: imagesDir, label, rehearse, expect, ...look });
     } else await takeScreenshots(page, play, out, { label, expect });
     // The last step can lead to another site too. The message is below.
     if (remotePage) throw new Error();

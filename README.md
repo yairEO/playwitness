@@ -143,7 +143,6 @@ Just ask:
 To start it by hand in Claude Code, type `/playwitness:capture`.
 
 It can capture the whole window, one element, or one component from [Storybook](https://storybook.js.org). It can sign in as any of your test users, which helps with bugs about permissions.
-
 ### Change the size or the FPS
 
 The window is 1440x900, and a video has 15 frames per second (FPS). For one capture, just say so: "record it at 25 fps". To change it for the whole project, add one or both lines to `playwitness.config.mjs`:
@@ -154,6 +153,15 @@ export const fps = 25; // videos only
 ```
 
 A larger window makes text look smaller in a PR. More FPS makes larger files.
+
+### Captions in another language
+
+Captions can be in any language, also from right to left. The agent uses the language of the issue or PR, or the one you ask for. To set it for the whole project, add a note and the two labels to `playwitness.config.mjs`:
+
+```js
+// Language of the captions: Spanish
+export const labels = { Before: "Antes", After: "Después" };
+```
 
 ## How it protects your data
 
