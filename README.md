@@ -1,26 +1,46 @@
 # playwitness
 
-It lets your AI coding agent **show** a UI bug or a fix in a GitHub issue or PR, and not only describe it. It is a plugin for [Claude Code](https://code.claude.com/docs), and [other agents](#other-agents) can use its two skills too.
+**Your AI agent says the bug is fixed. Now it can show you.**
 
-The agent writes the steps as a small [Playwright](https://playwright.dev) script. `playwitness` plays them on the app that runs on your computer, and makes:
+`playwitness` turns your coding agent into a witness. It opens your app, goes through the steps like a user, and checks them on the way. Then it puts a screenshot or a short video into the GitHub issue or PR, together with a script that plays the same steps again.
 
-- **screenshots**, when one picture is enough, or
-- **a short video** with a mouse pointer and captions, when the problem is in the steps.
+| Before: a user sorts the list, and the comment is lost | After: the same steps, and the comment stays |
+|---|---|
+| ![A shop page after sorting by price. The comment field is empty. Caption: "Before: The comment is gone"](docs/before.jpg) | ![The same page after the same steps. The comment field still says "Two more, please". Caption: "After: The comment is still there"](docs/after.jpg) |
 
-Then the agent uploads them into the issue or PR, with the steps and the script below them. So the next person, or agent, can play the same steps again.
-
-A user writes a comment and sorts the products by price. The page loads again, and the comment is gone:
+Some bugs are in the steps, not in one picture. For those, it records a video with a mouse pointer and captions:
 
 https://github.com/user-attachments/assets/98b63ed4-ff5c-490e-9fc6-9118690fa359
 
-The plugin made this video itself, from [the example in its skill](plugin/skills/capture/SKILL.md#1-write-the-scenario).
+Nobody edited these. `playwitness` made them from [the example script in its own skill](plugin/skills/capture/SKILL.md#1-write-the-scenario).
 
-## What you need
+**[Install it](#install)** · [See what it can't do](#what-it-cant-do) · [How it protects your data](#how-it-protects-your-data)
 
-- `@playwright/test` 1.63 or newer in your project. 1.64 makes better videos: in 1.63 the mouse pointer shows only during a click, and the FPS is always 25
-- Node 22.4 or newer, or a Node 20 from 20.17 on
-- an app that runs on your computer, **with its backend and database on your computer too**, or a UI library without a backend
-- the [GitHub CLI](https://cli.github.com) `gh`, 2.99 or newer, signed in
+## What changes for your team
+
+| Without it | With it |
+|---|---|
+| "Sorting is broken", and someone has to ask for the steps | The steps, a picture of the bug, and a script that repeats it |
+| "Fixed", and the reviewer has to run the branch to see it | Before and After, made with the same steps |
+| The next person or agent guesses how to get to the bug | They run the script, and they are there |
+
+## Why agents write better issues and PRs with it
+
+An agent that only reads code can describe a bug that doesn't exist, or a fix that doesn't work. To make a capture, it has to use the app:
+
+- **It sees the bug before it writes about it.** If the bug doesn't show up, the agent finds out before you do.
+- **It tests its own steps.** It rehearses them first, and a video is only recorded after every check passed.
+- **It can prove the fix.** The same script runs on the fixed code, now with a check that the bug is gone.
+- **It sees what your users see.** That can bring up cases and bugs that the code alone doesn't show, and they make the issue, the fix and the tests better.
+
+## How it works
+
+1. **You ask:** "Open an issue about the lost comment, and show it." The agent also thinks of it by itself when it writes about something that users see.
+2. **The agent chooses** a screenshot, a video, or nothing when a picture wouldn't help. Then it writes the steps as a small [Playwright](https://playwright.dev) script.
+3. **`playwitness` plays the steps** on the app that runs on your computer, and makes the pictures or the video.
+4. **The agent uploads them** into the issue or PR, with the steps and the script below them.
+
+It uses the Playwright that your project already has. There is no service to sign up for, and nothing is added to your `package.json`.
 
 ## Install
 
@@ -50,6 +70,13 @@ Without that tool, copy both folders in `plugin/skills/` to your agent's skills 
 
 See [what was tried so far](#what-was-tried-so-far).
 
+### What you need
+
+- `@playwright/test` 1.63 or newer in your project. 1.64 makes better videos: in 1.63 the mouse pointer shows only during a click, and the FPS is always 25
+- Node 22.4 or newer, or a Node 20 from 20.17 on
+- an app that runs on your computer, **with its backend and database on your computer too**, or a UI library without a backend
+- the [GitHub CLI](https://cli.github.com) `gh`, 2.99 or newer, signed in
+
 ## Set up a project
 
 Do this once in each project. Ask your agent:
@@ -68,7 +95,11 @@ Just ask:
 
 > Fix issue 12. Add a before and after to the PR.
 
-The agent also picks it by itself when it writes about something that users see. To start it by hand in Claude Code, type `/playwitness:capture`.
+> Record the new menu for the PR, as the `viewer` user.
+
+To start it by hand in Claude Code, type `/playwitness:capture`.
+
+It can capture the whole window, one element, or one component from [Storybook](https://storybook.js.org). It can sign in as any of your test users, which helps with bugs about permissions.
 
 ### Change the size or the FPS
 
@@ -80,28 +111,8 @@ export const fps = 25; // videos only
 ```
 
 A larger window makes text look smaller in a PR. More FPS makes larger files.
-## What it can and can't do
 
-**It can**
-
-- take screenshots of the whole window or of one element
-- record a short video, with a mouse pointer, captions, and a label such as "Before" or "After"
-- sign in as one of your test users, and as another one for a bug about permissions
-- capture one component from [Storybook](https://storybook.js.org)
-- check the steps before it records: a video is only made after a rehearsal of the same steps passed
-- upload the files into an issue or a PR, with the steps and the script below them
-
-**It can't**
-
-- **Record a site that is not on your computer,** such as production, staging or a preview link. That is on purpose, and no option allows it.
-- **Undo what it saves.** The steps click and save in your local app. If they change your local database, you need your own way to reset it.
-- **Get through a real SSO login or a one-time code.** It needs a login for development, or a session that you saved.
-- **Judge a video.** The agent can't watch it. It looks at pictures from it, so play the video yourself before you share it.
-- **Use another browser than Chromium,** or capture mobile apps, desktop apps, and the browser's own dialogs.
-- **Upload to GitLab or Bitbucket.** It still makes the files, and you add them by hand.
-- **Replace your tests.** It shows a bug or a fix once. It doesn't watch for it later.
-
-### How it protects your data
+## How it protects your data
 
 The steps click and save, so running them on real data would do harm. `playwitness`:
 
@@ -120,6 +131,16 @@ The steps click and save, so running them on real data would do harm. `playwitne
 
 With `--storybook`, it doesn't check the backend, since Storybook has none. Everything in your local database can show up in the pictures, so use made-up data.
 
+## What it can't do
+
+- **Record a site that is not on your computer,** such as production, staging or a preview link. That is on purpose, and no option allows it.
+- **Undo what it saves.** The steps click and save in your local app. If they change your local database, you need your own way to reset it.
+- **Get through a real SSO login or a one-time code.** It needs a login for development, or a session that you saved.
+- **Judge a video.** The agent can't watch it. It looks at pictures from it, so play the video yourself before you share it.
+- **Use another browser than Chromium,** or capture mobile apps, desktop apps, and the browser's own dialogs.
+- **Upload to GitLab or Bitbucket.** It still makes the files, and you add them by hand.
+- **Replace your tests.** It shows a bug or a fix once. It doesn't watch for it later.
+
 ### What was tried so far
 
 | | Works | Not tried yet |
@@ -136,6 +157,7 @@ With `--storybook`, it doesn't check the backend, since Storybook has none. Ever
 |---|---|
 | `plugin/` | The plugin: the two skills, and the scripts in `skills/capture/scripts/`. Only this folder is installed. |
 | `demo/` | A tiny shop with a login and one bug, and the tests that run the plugin on it |
+| `docs/` | The pictures on this page |
 
 ```bash
 cd demo
